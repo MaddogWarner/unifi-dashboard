@@ -34,20 +34,24 @@ async def health() -> dict:
     return {"status": "ok"}
 
 
+def _build_nmap_cmd(request: ScanRequest) -> list[str]:
+    flags = {"connect": "-sT", "syn": "-sS", "udp": "-sU"}[request.scan_type]
+    cmd = ["nmap"]
+    if request.scan_type in ("syn", "udp"):
+        # File capabilities do not change geteuid(), so nmap needs --privileged
+        # to attempt raw-socket scans when running as non-root.
+        cmd.append("--privileged")
+    cmd.extend(["-oX", "-", flags, request.target, "-p", request.ports])
+    return cmd
+
+
 @app.post("/scan")
 async def scan(request: ScanRequest) -> dict:
     if not _is_private(request.target):
         raise HTTPException(400, "Only RFC1918 addresses may be scanned")
 
-    flags = {"connect": "-sT", "syn": "-sS", "udp": "-sU"}[request.scan_type]
     proc = await asyncio.create_subprocess_exec(
-        "nmap",
-        "-oX",
-        "-",
-        flags,
-        request.target,
-        "-p",
-        request.ports,
+        *_build_nmap_cmd(request),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )

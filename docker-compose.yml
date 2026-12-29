@@ -55,6 +55,11 @@ services:
   scanner:
     build: ./services/scanner
     image: ghcr.io/maddogwarner/unifi-dashboard/scanner:latest
+    cap_drop:
+      - ALL
+    # Do not set no-new-privileges:true — PR_SET_NO_NEW_PRIVS causes the kernel
+    # to ignore file capabilities on /usr/bin/nmap during execve(), breaking
+    # non-root SYN/UDP scans.
     cap_add:
       - NET_RAW
       - NET_ADMIN

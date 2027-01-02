@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Eye, EyeOff, Save, ShieldCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { clearActionToast, showErrorToast, showSuccessToast } from "../components/ActionToast";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 import {
   changePassword,
@@ -78,11 +80,22 @@ const defaults: Record<string, string> = {
 
 export function Settings() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { logout } = useAuth();
   const { theme, setTheme } = useTheme();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
-  const zonesQuery = useQuery({ queryKey: ["networks-zones"], queryFn: getZones, staleTime: 60_000 });
   const meQuery = useQuery({ queryKey: ["me"], queryFn: getCurrentUser });
   const isSuperuser = meQuery.data?.is_superuser ?? false;
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: getSettings,
+    enabled: isSuperuser
+  });
+  const zonesQuery = useQuery({
+    queryKey: ["networks-zones"],
+    queryFn: getZones,
+    staleTime: 60_000,
+    enabled: isSuperuser
+  });
   const [draft, setDraft] = useState(defaults);
   const [showKey, setShowKey] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -136,12 +149,14 @@ export function Settings() {
   const changePw = useMutation({
     mutationFn: () => changePassword(cpCurrent, cpNew),
     onMutate: clearActionToast,
-    onSuccess: () => {
+    onSuccess: async () => {
       setCpCurrent("");
       setCpNew("");
       setCpConfirm("");
       setCpError(null);
-      showSuccessToast("Password changed");
+      showSuccessToast("Password changed — please sign in again");
+      await logout();
+      navigate("/login");
     },
     onError: (err) => showErrorToast(errorMessage(err))
   });
@@ -239,19 +254,27 @@ export function Settings() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="UniFi connection, monitoring, and enforcement controls."
+        description={
+          isSuperuser
+            ? "UniFi connection, monitoring, and enforcement controls."
+            : "Account preferences and password management."
+        }
         actions={
-          <Button
-            className="inline-flex items-center gap-2"
-            variant="primary"
-            onClick={() => save.mutate(draft)}
-          >
-            <Save className="h-4 w-4" />
-            Save Settings
-          </Button>
+          isSuperuser ? (
+            <Button
+              className="inline-flex items-center gap-2"
+              variant="primary"
+              onClick={() => save.mutate(draft)}
+            >
+              <Save className="h-4 w-4" />
+              Save Settings
+            </Button>
+          ) : undefined
         }
       />
 
+      {isSuperuser ? (
+      <>
       <Card title="UniFi Connection">
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-1 text-sm font-medium text-fg">
@@ -555,6 +578,8 @@ export function Settings() {
           <p className="mt-3 text-xs text-danger-fg">{notificationError}</p>
         ) : null}
       </Card>
+      </>
+      ) : null}
       <Card title="Appearance">
         <div className="inline-flex rounded-md border border-line bg-surface-elevated p-1">
           {(["light", "dark"] as const).map((nextTheme) => (

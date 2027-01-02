@@ -8,11 +8,23 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import async_session_factory
 from app.models.settings import AppSetting
+from app.security import decrypt_secret, validate_outbound_url, validate_unifi_site
 
 log = logging.getLogger(__name__)
+MAX_RETRY_AFTER_SECONDS = 60.0
 
 
-async def _load_config() -> tuple[str, str, str, bool]:
+def _parse_retry_after(value: str | None) -> float:
+    if not value:
+        return 5.0
+    try:
+        delay = float(value)
+    except ValueError:
+        return 5.0
+    return max(1.0, min(delay, MAX_RETRY_AFTER_SECONDS))
+
+
+async def _load_config() -> tuple[str, str, str, bool | str]:
     """Returns (base_v1, base_v2, api_key, verify_ssl). DB values override env vars."""
     async with async_session_factory() as session:
         rows = {
@@ -27,10 +39,13 @@ async def _load_config() -> tuple[str, str, str, bool]:
                 )
             ).all()
         }
-    host = rows.get("unifi.host") or settings.unifi_host
-    api_key = rows.get("unifi.api_key") or settings.unifi_api_key
+    host = (rows.get("unifi.host") or settings.unifi_host).rstrip("/")
+    api_key = decrypt_secret(rows.get("unifi.api_key")) or settings.unifi_api_key
     site = rows.get("unifi.site") or settings.unifi_site
-    verify = rows.get("unifi.verify_ssl", str(settings.unifi_verify_ssl)).lower() == "true"
+    verify_flag = rows.get("unifi.verify_ssl", str(settings.unifi_verify_ssl)).lower() == "true"
+    verify: bool | str = settings.unifi_ca_bundle if settings.unifi_ca_bundle else verify_flag
+    validate_outbound_url(host, allow_private=True)
+    validate_unifi_site(site)
     return (
         f"{host}/proxy/network/api/s/{site}",
         f"{host}/proxy/network/integration/v1/sites/{site}",
@@ -39,11 +54,12 @@ async def _load_config() -> tuple[str, str, str, bool]:
     )
 
 
-def _client(api_key: str, verify: bool) -> httpx.AsyncClient:
+def _client(api_key: str, verify: bool | str) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         headers={"X-API-KEY": api_key, "Accept": "application/json"},
         verify=verify,
         timeout=15,
+        follow_redirects=False,
     )
 
 
@@ -53,11 +69,11 @@ def _raise_with_body(exc: httpx.HTTPStatusError) -> None:
     raise httpx.HTTPStatusError(msg, request=exc.request, response=exc.response) from exc
 
 
-async def _get(url: str, api_key: str, verify: bool) -> Any:
+async def _get(url: str, api_key: str, verify: bool | str) -> Any:
     async with _client(api_key, verify) as client:
         response = await client.get(url)
         if response.status_code == 429:
-            await asyncio.sleep(float(response.headers.get("Retry-After", "5")))
+            await asyncio.sleep(_parse_retry_after(response.headers.get("Retry-After")))
             response = await client.get(url)
         try:
             response.raise_for_status()
@@ -66,11 +82,13 @@ async def _get(url: str, api_key: str, verify: bool) -> Any:
         return response.json()
 
 
-async def _request(method: str, url: str, api_key: str, verify: bool, payload: dict | None = None) -> Any:
+async def _request(
+    method: str, url: str, api_key: str, verify: bool | str, payload: dict | None = None
+) -> Any:
     async with _client(api_key, verify) as client:
         response = await client.request(method, url, json=payload)
         if response.status_code == 429:
-            await asyncio.sleep(float(response.headers.get("Retry-After", "5")))
+            await asyncio.sleep(_parse_retry_after(response.headers.get("Retry-After")))
             response = await client.request(method, url, json=payload)
         try:
             response.raise_for_status()

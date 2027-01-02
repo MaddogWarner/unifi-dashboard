@@ -13,6 +13,7 @@ from app.database import async_session_factory
 from app.models.notification import NotificationState
 from app.models.settings import AppSetting
 from app.schemas.dashboard import AttentionItemOut
+from app.security import decrypt_secret, validate_outbound_url
 from app.services.attention import build_attention
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,11 @@ log = logging.getLogger(__name__)
 NOTIFIER_INTERVAL_SECONDS = 5 * 60
 FLAP_GUARD = timedelta(hours=1)
 Sender = Callable[[AttentionItemOut, datetime, dict[str, str]], Awaitable[bool]]
+_ENCRYPTED_NOTIFICATION_KEYS = {
+    "notifications.ntfy_token",
+    "notifications.webhook_url",
+    "http_proxy.url",
+}
 
 
 def fingerprint(item: AttentionItemOut) -> str:
@@ -29,13 +35,19 @@ def fingerprint(item: AttentionItemOut) -> str:
 
 async def get_settings(db: AsyncSession) -> dict[str, str]:
     rows = (await db.scalars(select(AppSetting))).all()
-    return {row.key: row.value for row in rows}
+    return {
+        row.key: decrypt_secret(row.value) if row.key in _ENCRYPTED_NOTIFICATION_KEYS else row.value
+        for row in rows
+    }
 
 
 def _proxy(settings: dict[str, str]) -> str | None:
     if settings.get("http_proxy.enabled", "false").lower() != "true":
         return None
-    return settings.get("http_proxy.url") or None
+    proxy_url = settings.get("http_proxy.url") or None
+    if proxy_url:
+        validate_outbound_url(proxy_url, allow_private=True, require_dns=True)
+    return proxy_url
 
 
 async def send_ntfy(
@@ -54,7 +66,9 @@ async def send_ntfy(
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        async with httpx.AsyncClient(proxy=_proxy(settings), timeout=10) as client:
+        validate_outbound_url(url, allow_private=True, require_dns=True)
+        proxy = _proxy(settings)
+        async with httpx.AsyncClient(proxy=proxy, timeout=10, follow_redirects=False) as client:
             response = await client.post(url, content=item.detail, headers=headers)
             response.raise_for_status()
         return True
@@ -79,7 +93,9 @@ async def send_webhook(
         "generated_at": generated_at.isoformat(),
     }
     try:
-        async with httpx.AsyncClient(proxy=_proxy(settings), timeout=10) as client:
+        validate_outbound_url(url, allow_private=True, require_dns=True)
+        proxy = _proxy(settings)
+        async with httpx.AsyncClient(proxy=proxy, timeout=10, follow_redirects=False) as client:
             response = await client.post(url, json=payload)
             response.raise_for_status()
         return True

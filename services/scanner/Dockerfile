@@ -3,9 +3,12 @@ ARG APP_VERSION
 
 RUN apk add --no-cache build-base libffi-dev
 
+WORKDIR /app
+COPY pyproject.toml .
+COPY scanner.py .
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir --upgrade pip \
-    && /opt/venv/bin/python -m pip install --no-cache-dir fastapi uvicorn pydantic \
+    && /opt/venv/bin/python -m pip install --no-cache-dir . \
     && /opt/venv/bin/python -m pip uninstall -y pip
 
 FROM python:3.12-alpine AS runtime

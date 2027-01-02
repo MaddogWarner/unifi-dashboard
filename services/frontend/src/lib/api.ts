@@ -1,18 +1,10 @@
 const BASE = "/api/v1";
 
-function getToken(): string | null {
-  return localStorage.getItem("auth_token");
-}
-
-function authHeaders(): Record<string, string> {
-  const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 async function handleResponse<T>(response: Response): Promise<T> {
   if (response.status === 401) {
-    localStorage.removeItem("auth_token");
-    window.location.href = "/login";
+    if (window.location.pathname !== "/login" && window.location.pathname !== "/setup") {
+      window.location.href = "/login";
+    }
     throw new Error("Session expired");
   }
   if (!response.ok) {
@@ -30,28 +22,43 @@ function errorDetail(payload: unknown): string | null {
   return typeof detail === "string" ? detail : null;
 }
 
-export async function apiLogin(email: string, password: string): Promise<string> {
+export async function apiLogin(email: string, password: string): Promise<void> {
   const body = new URLSearchParams({ username: email, password });
   const response = await fetch(`${BASE}/auth/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Requested-With": "fetch"
+    },
     body: body.toString()
   });
   if (!response.ok) throw new Error("Invalid credentials");
-  const data = (await response.json()) as { access_token?: string };
-  if (!data.access_token) throw new Error("Login response did not include a token");
-  return data.access_token;
+}
+
+export async function apiLogout(): Promise<void> {
+  await fetch(`${BASE}/auth/logout`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "X-Requested-With": "fetch" }
+  }).catch(() => undefined);
 }
 
 export async function getSetupStatus(): Promise<{ configured: boolean }> {
-  const response = await fetch(`${BASE}/auth/setup-status`);
+  const response = await fetch(`${BASE}/auth/setup-status`, {
+    credentials: "same-origin"
+  });
   return handleResponse<{ configured: boolean }>(response);
 }
 
 export async function apiRegister(email: string, password: string): Promise<void> {
   const response = await fetch(`${BASE}/auth/register`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Requested-With": "fetch"
+    },
     body: JSON.stringify({ email, password })
   });
   if (!response.ok) {
@@ -66,6 +73,15 @@ export interface UserInfo {
   is_active: boolean;
   is_superuser: boolean;
   theme: string;
+}
+
+export async function getSessionUser(): Promise<UserInfo | null> {
+  const response = await fetch(`${BASE}/auth/me`, {
+    credentials: "same-origin"
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return response.json() as Promise<UserInfo>;
 }
 
 export async function getCurrentUser(): Promise<UserInfo> {
@@ -403,7 +419,7 @@ export type AssessmentHistoryPoint = {
 
 export async function get<T>(path: string): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
-    headers: authHeaders()
+    credentials: "same-origin"
   });
   return handleResponse<T>(response);
 }
@@ -411,8 +427,9 @@ export async function get<T>(path: string): Promise<T> {
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     method,
+    credentials: "same-origin",
     headers: {
-      ...authHeaders(),
+      "X-Requested-With": "fetch",
       ...(body === undefined ? {} : { "Content-Type": "application/json" })
     },
     body: body === undefined ? undefined : JSON.stringify(body)
@@ -453,12 +470,7 @@ export const getDashboardAttention = () => get<DashboardAttention>("/dashboard/a
 export const getDriftSnapshots = () => get<Snapshot[]>("/drift/snapshots");
 export const getDriftDiff = (a: number, b: number) => get<DriftDiff>(`/drift/diff/${a}/${b}`);
 export const triggerScan = async (body: ScanRequest): Promise<{ scan_id: number }> => {
-  const response = await fetch(`${BASE}/scan/`, {
-    method: "POST",
-    headers: { ...authHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-  return handleResponse<{ scan_id: number }>(response);
+  return post<{ scan_id: number }>("/scan/", body);
 };
 export const getScanResult = (id: number) => get<ScanResult>(`/scan/${id}`);
 export const getSettings = () => get<Record<string, string>>("/settings/");

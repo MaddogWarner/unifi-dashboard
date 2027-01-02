@@ -11,7 +11,13 @@ from sqlalchemy import func, inspect, select, text
 
 from alembic import command
 from app.audit import audit_event
-from app.auth import auth_backend, current_active_user, current_superuser, fastapi_users
+from app.auth import (
+    auth_backend,
+    bearer_backend,
+    current_active_user,
+    current_superuser,
+    fastapi_users,
+)
 from app.collectors.assessment_history import run_assessment_history_loop
 from app.collectors.cve_collector import run_cve_collector
 from app.collectors.poller import run_poll_loop
@@ -63,6 +69,7 @@ from app.routers import (
 )
 from app.routers.auth_setup import router as setup_router
 from app.schemas.user import UserCreate, UserRead, UserUpdate
+from app.security import encrypt_secret, is_encrypted_secret
 from app.services.notifier import run_notifier_loop
 
 logging.basicConfig(level=logging.INFO)
@@ -130,15 +137,42 @@ NOOP_FAST_FORWARD_REVISIONS = {
 
 
 async def seed_defaults() -> None:
+    secret_keys = settings_router.SECRET_SETTINGS
     async with async_session_factory() as session:
         for key, value in SETTING_DEFAULTS.items():
             if not await session.get(AppSetting, key):
-                session.add(AppSetting(key=key, value=value))
+                stored = encrypt_secret(value) if key in secret_keys and value else value
+                session.add(AppSetting(key=key, value=stored))
         existing_urls = set((await session.scalars(select(ThreatFeedSource.url))).all())
         for feed in DEFAULT_FEEDS:
             if feed["url"] not in existing_urls:
                 session.add(ThreatFeedSource(**feed, enabled=False))
         await session.commit()
+
+
+async def migrate_plaintext_secrets() -> None:
+    secret_keys = settings_router.SECRET_SETTINGS
+    encrypted_count = 0
+    async with async_session_factory() as session:
+        setting_rows = (
+            await session.scalars(select(AppSetting).where(AppSetting.key.in_(secret_keys)))
+        ).all()
+        for row in setting_rows:
+            if row.value and not is_encrypted_secret(row.value):
+                row.value = encrypt_secret(row.value)
+                encrypted_count += 1
+        misp_rows = (
+            await session.scalars(
+                select(ThreatFeedSource).where(ThreatFeedSource.api_key.is_not(None))
+            )
+        ).all()
+        for source in misp_rows:
+            if source.api_key and not is_encrypted_secret(source.api_key):
+                source.api_key = encrypt_secret(source.api_key)
+                encrypted_count += 1
+        if encrypted_count:
+            await session.commit()
+            log.info("Encrypted %s legacy plaintext secret(s) at rest", encrypted_count)
 
 
 async def existing_schema_state() -> tuple[set[str], set[str]]:
@@ -200,7 +234,9 @@ async def stamp_existing_database_if_needed(alembic_config: Config) -> None:
 
 async def current_alembic_revisions() -> set[str]:
     async with engine.begin() as conn:
-        result = await conn.execute(text(f"SELECT version_num FROM {ALEMBIC_VERSION_TABLE}"))
+        result = await conn.execute(
+            text(f"SELECT version_num FROM {ALEMBIC_VERSION_TABLE}")  # nosec B608 - constant table name
+        )
         return {str(row.version_num) for row in result}
 
 
@@ -414,6 +450,20 @@ async def enforce_runtime_schema_guards() -> None:
                 "UNIQUE (ruleset, chunk_index, direction, action, payload_hash, status)"
             ))
 
+        # Guard 3: ensure token_version exists on the user table.
+        def missing_token_version(sync_conn) -> bool:
+            inspector = inspect(sync_conn)
+            if "user" not in set(inspector.get_table_names()):
+                return False
+            cols = {col["name"] for col in inspector.get_columns("user")}
+            return "token_version" not in cols
+
+        if await conn.run_sync(missing_token_version):
+            log.warning("Adding missing token_version column to user table (migration 016 fallback guard)")
+            await conn.execute(
+                text('ALTER TABLE "user" ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0')
+            )
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -425,6 +475,7 @@ async def lifespan(app: FastAPI):
     log.info("SQLAlchemy metadata check complete")
     await seed_defaults()
     log.info("Default settings seeded")
+    await migrate_plaintext_secrets()
     await recover_orphaned_approvals()
 
     tasks = [
@@ -489,7 +540,7 @@ app.add_middleware(
     allow_origins=app_config.cors_allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
 )
 
 app.include_router(health.router, prefix="/api/v1/health", tags=["health"])
@@ -497,6 +548,11 @@ app.include_router(metrics.router, prefix="/api/v1/metrics", tags=["metrics"])
 app.include_router(
     fastapi_users.get_auth_router(auth_backend),
     prefix="/api/v1/auth",
+    tags=["auth"],
+)
+app.include_router(
+    fastapi_users.get_auth_router(bearer_backend),
+    prefix="/api/v1/auth/bearer",
     tags=["auth"],
 )
 app.include_router(

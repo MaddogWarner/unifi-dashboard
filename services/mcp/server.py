@@ -31,7 +31,11 @@ class StaticTokenVerifier(TokenVerifier):
 
 def _create_mcp() -> FastMCP:
     if MCP_AUTH_DISABLED:
-        return FastMCP("UniFi Security Dashboard", host="0.0.0.0", port=8001)
+        return FastMCP(
+            "UniFi Security Dashboard",
+            host="0.0.0.0",  # nosec B104 - container listens on 0.0.0.0; compose binds 127.0.0.1
+            port=8001,
+        )
 
     if not MCP_AUTH_TOKEN or MCP_AUTH_TOKEN == "change-this-long-random-token":
         raise RuntimeError(
@@ -41,7 +45,7 @@ def _create_mcp() -> FastMCP:
 
     return FastMCP(
         "UniFi Security Dashboard",
-        host="0.0.0.0",
+        host="0.0.0.0",  # nosec B104 - container listens on 0.0.0.0; compose binds 127.0.0.1
         port=8001,
         token_verifier=StaticTokenVerifier(MCP_AUTH_TOKEN),
         auth=AuthSettings(

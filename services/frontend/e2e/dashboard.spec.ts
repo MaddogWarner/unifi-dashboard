@@ -25,11 +25,11 @@ let attentionRequests = 0;
 
 async function mockApi(page: Page) {
   attentionRequests = 0;
-  await page.addInitScript(() => localStorage.setItem("auth_token", "test-token"));
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
     const fixtures: Record<string, unknown> = {
       "/auth/setup-status": { configured: true },
+      "/auth/me": { id: "1", email: "admin@example.test", is_active: true, is_superuser: true, theme: "light" },
       "/dashboard/attention": () => {
         attentionRequests += 1;
         return {

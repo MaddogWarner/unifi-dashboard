@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import audit_event
-from app.auth import current_active_user
+from app.auth import current_superuser
 from app.collectors.threat_feed_collector import (
     apply_pending_rule,
     reject_pending_rule,
@@ -32,6 +32,7 @@ from app.schemas.threatfeed import (
     ThreatFeedUpdate,
     ThreatFeedZoneRuleOut,
 )
+from app.security import encrypt_secret
 from app.services.feed_hits import build_feed_hits
 
 router = APIRouter()
@@ -54,7 +55,7 @@ async def list_feeds(db: AsyncSession = Depends(get_db)) -> list[ThreatFeedSourc
 async def add_feed(
     body: ThreatFeedCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> ThreatFeedSource:
     source_type = body.source_type or "url"
     if source_type not in ("url", "misp"):
@@ -69,7 +70,7 @@ async def add_feed(
         name=body.name,
         url=body.url,
         source_type=source_type,
-        api_key=body.api_key if source_type == "misp" else None,
+        api_key=encrypt_secret(body.api_key) if source_type == "misp" and body.api_key else None,
         misp_verify_ssl=body.misp_verify_ssl if source_type == "misp" else False,
     )
     db.add(feed)
@@ -94,7 +95,7 @@ async def update_feed(
     feed_id: int,
     body: ThreatFeedUpdate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> ThreatFeedSource:
     feed = await db.get(ThreatFeedSource, feed_id)
     if not feed:
@@ -105,6 +106,17 @@ async def update_feed(
             validate_outbound_url(data["url"], allow_private=(feed.source_type == "misp"))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if (
+            feed.source_type == "misp"
+            and feed.api_key
+            and data["url"].strip().rstrip("/") != feed.url.strip().rstrip("/")
+            and not data.get("api_key")
+        ):
+            raise HTTPException(
+                400, "Changing a MISP server URL requires re-entering its API key"
+            )
+    if "api_key" in data and data["api_key"]:
+        data["api_key"] = encrypt_secret(data["api_key"])
     for field, value in data.items():
         setattr(feed, field, value)
     try:
@@ -126,7 +138,7 @@ async def update_feed(
 async def delete_feed(
     feed_id: int,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> None:
     feed = await db.get(ThreatFeedSource, feed_id)
     if not feed:
@@ -220,7 +232,7 @@ async def list_pending_rules(
 @router.post("/pending-rules/{pending_id}/approve", response_model=ThreatFeedPendingRuleOut)
 async def approve_pending_rule(
     pending_id: int,
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> ThreatFeedPendingRule:
     try:
         pending = await apply_pending_rule(pending_id)
@@ -235,13 +247,13 @@ async def approve_pending_rule(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         log.exception("Unexpected error approving pending rule %s", pending_id)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Failed to apply pending rule") from exc
 
 
 @router.post("/pending-rules/{pending_id}/reject", response_model=ThreatFeedPendingRuleOut)
 async def reject_rule(
     pending_id: int,
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> ThreatFeedPendingRule:
     try:
         pending = await reject_pending_rule(pending_id)
@@ -256,11 +268,11 @@ async def reject_rule(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         log.exception("Unexpected error rejecting pending rule %s", pending_id)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Failed to reject pending rule") from exc
 
 
 @router.post("/refresh")
-async def refresh_feeds(user: User = Depends(current_active_user)) -> dict[str, str | bool]:
+async def refresh_feeds(user: User = Depends(current_superuser)) -> dict[str, str | bool]:
     await run_threat_feed_collector_once()
     audit_event("threatfeed.refresh_completed", user=user)
     return {"ok": True, "message": "Threat feed refresh completed"}

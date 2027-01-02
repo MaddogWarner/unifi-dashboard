@@ -38,7 +38,7 @@ async def prune_table(
     while True:
         result = await db.execute(
             text(
-                f"DELETE FROM {table} WHERE id IN "  # noqa: S608 - identifiers are module constants
+                f"DELETE FROM {table} WHERE id IN "  # noqa: S608 # nosec B608 - identifiers are module constants
                 f"(SELECT id FROM {table} WHERE {timestamp_column} < :cutoff LIMIT :batch_size)"
             ),
             {"cutoff": cutoff, "batch_size": batch_size},

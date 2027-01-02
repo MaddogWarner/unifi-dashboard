@@ -37,11 +37,15 @@ let logRequests: URL[] = [];
 
 async function mockApi(page: Page) {
   logRequests = [];
-  await page.addInitScript(() => localStorage.setItem("auth_token", "test-token"));
   await page.route("**/api/v1/**", (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/api/v1", "");
     if (path === "/auth/setup-status") return route.fulfill({ json: { configured: true } });
+    if (path === "/auth/me") {
+      return route.fulfill({
+        json: { id: "1", email: "admin@example.test", is_active: true, is_superuser: true, theme: "light" }
+      });
+    }
     if (path === "/firewall/logs/summary") return route.fulfill({ json: summary });
     if (path === "/firewall/logs") {
       logRequests.push(url);

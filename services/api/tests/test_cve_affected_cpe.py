@@ -63,5 +63,6 @@ def test_migration_chain_has_a_single_head() -> None:
     config.set_main_option("script_location", str(API_ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["015_widen_cve_affected_cpe"]
+    assert len(script.get_heads()) == 1
     assert script.get_revision("015_widen_cve_affected_cpe").down_revision == "014_add_assessment_runs"
+    assert script.get_revision("016_add_user_token_version").down_revision == "015_widen_cve_affected_cpe"

@@ -26,8 +26,8 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
-      const token = await apiLogin(email, password);
-      await login(token);
+      await apiLogin(email, password);
+      await login();
       navigate("/");
     } catch {
       setError("Invalid email or password");

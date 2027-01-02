@@ -9,6 +9,7 @@ from app.models.settings import AppSetting
 from app.models.user import User
 from app.routers.settings import SECRET_MASK, _validate_settings, get_settings, update_settings
 from app.schemas.settings import SettingsUpdate
+from app.security import decrypt_secret, is_encrypted_secret
 
 
 def test_ntfy_token_masking_and_sentinel_preservation_pattern() -> None:
@@ -40,7 +41,8 @@ def test_ntfy_token_masking_and_sentinel_preservation_pattern() -> None:
                 )
                 assert replaced["notifications.ntfy_token"] == SECRET_MASK
                 await db.refresh(row)
-                assert row.value == "replacement"
+                assert is_encrypted_secret(row.value)
+                assert decrypt_secret(row.value) == "replacement"
         finally:
             await engine.dispose()
 

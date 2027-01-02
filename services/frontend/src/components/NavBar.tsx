@@ -40,9 +40,9 @@ export function NavBar({ alert }: { alert: boolean }) {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  function handleLogout() {
+  async function handleLogout() {
     setMobileOpen(false);
-    logout();
+    await logout();
     navigate("/login");
   }
 

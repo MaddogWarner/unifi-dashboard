@@ -53,7 +53,6 @@ for (const { path, heading } of routes) {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    await page.addInitScript(() => localStorage.setItem("auth_token", "test-token"));
     await mockApi(page);
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();

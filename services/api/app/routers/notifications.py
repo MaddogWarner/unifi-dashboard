@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import audit_event
-from app.auth import current_active_user
+from app.auth import current_superuser
 from app.database import get_db
 from app.models.user import User
 from app.schemas.dashboard import AttentionItemOut
@@ -16,7 +16,7 @@ router = APIRouter()
 @router.post("/test", response_model=list[dict[str, str | bool | None]])
 async def test_notifications(
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> list[dict[str, str | bool | None]]:
     settings = await get_settings(db)
     generated_at = datetime.now(UTC)

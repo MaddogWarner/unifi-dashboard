@@ -19,6 +19,7 @@ dependencies = [
   "python-dotenv>=1.0",
   "python-multipart>=0.0.9",
   "prometheus-client>=0.20",
+  "cryptography>=42.0",
 ]
 
 [project.optional-dependencies]

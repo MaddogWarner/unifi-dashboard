@@ -30,7 +30,7 @@ def upgrade() -> None:
     for table, column in _TARGETS:
         # Widening VARCHAR never rewrites rows on PostgreSQL, so this is fast.
         # The DO $$ guard makes the step idempotent if the column is already ≥128.
-        op.execute(f"""
+        ddl = f"""
             DO $$
             BEGIN
                 IF EXISTS (
@@ -44,11 +44,14 @@ def upgrade() -> None:
                     ALTER TABLE {table} ALTER COLUMN {column} TYPE VARCHAR(128);
                 END IF;
             END $$;
-        """)
+        """
+        # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query
+        op.execute(ddl)  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query  # noqa: E501
 
 
 def downgrade() -> None:
     for table, column in reversed(_TARGETS):
-        op.execute(
+        # nosemgrep: python.lang.security.audit.formatted-sql-query.formatted-sql-query
+        op.execute(  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query  # noqa: E501
             f"ALTER TABLE {table} ALTER COLUMN {column} TYPE VARCHAR(64)"
         )

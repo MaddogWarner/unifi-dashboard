@@ -25,4 +25,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY --from=builder /opt/venv /opt/venv
 COPY scanner.py .
 
+# Scanner intentionally runs as root on Alpine because Alpine's nmap package lacks libcap-ng for SYN/UDP scans.
+# nosemgrep: dockerfile.security.missing-user.missing-user
 CMD ["python3", "-m", "uvicorn", "scanner:app", "--host", "0.0.0.0", "--port", "8002"]

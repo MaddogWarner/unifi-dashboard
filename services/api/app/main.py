@@ -234,9 +234,7 @@ async def stamp_existing_database_if_needed(alembic_config: Config) -> None:
 
 async def current_alembic_revisions() -> set[str]:
     async with engine.begin() as conn:
-        result = await conn.execute(
-            text(f"SELECT version_num FROM {ALEMBIC_VERSION_TABLE}")  # nosec B608 - constant table name
-        )
+        result = await conn.execute(text("SELECT version_num FROM alembic_version"))
         return {str(row.version_num) for row in result}
 
 

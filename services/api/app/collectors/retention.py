@@ -2,11 +2,15 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import async_session_factory
+from app.models.assessment import AssessmentRun
+from app.models.firewall import FirewallLog
+from app.models.scan import ScanResult
 from app.models.settings import AppSetting
+from app.models.threat import ThreatEvent
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +23,12 @@ RETENTION_TARGETS = (
     ("retention.scan_results_days", "scan_results", "created_at"),
     ("retention.assessment_runs_days", "assessment_runs", "created_at"),
 )
+_TABLE_MODELS = {
+    ("firewall_logs", "timestamp"): (FirewallLog, FirewallLog.timestamp),
+    ("threat_events", "timestamp"): (ThreatEvent, ThreatEvent.timestamp),
+    ("scan_results", "created_at"): (ScanResult, ScanResult.created_at),
+    ("assessment_runs", "created_at"): (AssessmentRun, AssessmentRun.created_at),
+}
 
 
 async def prune_table(
@@ -33,16 +43,16 @@ async def prune_table(
     if days == 0:
         return 0, None
 
+    target = _TABLE_MODELS.get((table, timestamp_column))
+    if target is None:
+        raise ValueError(f"Unsupported retention target: {table}.{timestamp_column}")
+    model, ts_col = target
+
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     total = 0
     while True:
-        result = await db.execute(
-            text(
-                f"DELETE FROM {table} WHERE id IN "  # noqa: S608 # nosec B608 - identifiers are module constants
-                f"(SELECT id FROM {table} WHERE {timestamp_column} < :cutoff LIMIT :batch_size)"
-            ),
-            {"cutoff": cutoff, "batch_size": batch_size},
-        )
+        batch_ids = select(model.id).where(ts_col < cutoff).limit(batch_size)
+        result = await db.execute(delete(model).where(model.id.in_(batch_ids)))
         deleted = result.rowcount or 0
         await db.commit()
         total += deleted

@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.8.1] - 02/01/2027
+
+### Added
+
+- Version-aware CVE matching against device firmware, UniFi OS, and the live
+  UniFi Network application version (`/stat/sysinfo`), automatically
+  acknowledging CVEs once every matched device or console component is patched.
+
+### Fixed
+
+- Restricted NVD CPE ingestion to Ubiquiti vendor strings (`ui`, `ubnt`,
+  `ubiquiti`) instead of substring matching `:ui:`, purging non-Ubiquiti false
+  positives such as `provectus:ui` (Kafka UI).
+- Scoped the assessment CVE posture check to CVEs affecting tracked devices or
+  console software (and advisories without CPE filters) so unrelated Ubiquiti
+  ecosystem products (AirMax, Talk, Access, Protect, UCRM) do not fail the
+  assessment score.
+
+### Upgrade notes
+
+- No schema or environment variable changes. Pull the new images, restart
+  (`docker compose pull && docker compose up -d`), and trigger a CVE refresh to
+  auto-acknowledge patched advisories and purge non-Ubiquiti entries.
+
 ## [2.8.0] - 02/01/2027
 
 ### Added

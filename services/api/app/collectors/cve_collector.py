@@ -21,6 +21,11 @@ log = logging.getLogger(__name__)
 NVD_MODIFIED_URL = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-modified.json.gz"
 UI_RELEASES_URL = "https://community.ui.com/releases"
 
+_UBIQUITI_VENDORS = {"ui", "ubnt", "ubiquiti"}
+_NETWORK_APP_PRODUCTS = {"unifi_network_application", "unifi_network_controller", "unifi_controller"}
+_UNIFI_OS_PRODUCTS = {"unifi_os", "unifi_os_server", "unifi_os_console"}
+_GATEWAY_TYPES = {"udm", "ugw", "uxg", "udr", "ucg"}
+
 
 async def _get_setting(key: str, default: str = "") -> str:
     async with async_session_factory() as session:
@@ -38,15 +43,234 @@ def _json(data: Any) -> str:
     return json.dumps(data, sort_keys=True, default=str)
 
 
+def _parse_cpe(criteria: str) -> tuple[str, str, str, str] | None:
+    """Return (part, vendor, product, version) for a CPE 2.3 string."""
+    if not criteria or not criteria.startswith("cpe:2.3:"):
+        return None
+    parts = criteria.split(":")
+    if len(parts) < 6:
+        return None
+    return parts[2].lower(), parts[3].lower(), parts[4].lower(), parts[5].lower()
+
+
+def _is_ubiquiti_cpe(criteria: str) -> bool:
+    parsed = _parse_cpe(criteria)
+    return parsed is not None and parsed[1] in _UBIQUITI_VENDORS
+
+
 def _ubiquiti_cpes(cve: dict) -> list[str]:
     cpes: list[str] = []
     for config in cve.get("configurations", []):
         for node in config.get("nodes", []):
             for match in node.get("cpeMatch", []):
                 criteria = match.get("criteria", "")
-                if ":ui:" in criteria:
+                if _is_ubiquiti_cpe(criteria):
                     cpes.append(criteria)
     return cpes
+
+
+def _parse_version(value: str | None) -> tuple[int, ...] | None:
+    if not value:
+        return None
+    match = re.search(r"(\d+(?:\.\d+)*)", value.strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def _compare_versions(actual: tuple[int, ...], bound: tuple[int, ...]) -> int:
+    """Compare actual firmware/app version against an NVD bound at the bound's precision.
+
+    UniFi firmware commonly appends a 4th build segment (e.g. 6.5.32.14509) while NVD
+    publishes 3-part versions (e.g. 6.5.32). Comparing at the bound's segment length
+    ensures 6.5.32.14509 is treated as equal to 6.5.32 rather than strictly greater.
+    """
+    length = len(bound)
+    padded = actual[:length] + (0,) * max(0, length - len(actual))
+    if padded < bound:
+        return -1
+    if padded > bound:
+        return 1
+    return 0
+
+
+def _evaluate_version_match(actual_version: str | None, cpe_match: dict[str, Any]) -> str:
+    """Evaluate a target version against an NVD cpeMatch object.
+
+    Returns:
+        "vulnerable" — version falls inside the vulnerable range.
+        "patched" — version is confirmed newer than the fixed/upper bound.
+        "not_affected" — version is strictly below the lower bound (never vulnerable).
+        "unknown" — target version or CPE range cannot be compared.
+    """
+    actual = _parse_version(actual_version)
+    if actual is None:
+        return "unknown"
+
+    start_inc = _parse_version(cpe_match.get("versionStartIncluding"))
+    start_exc = _parse_version(cpe_match.get("versionStartExcluding"))
+    end_inc = _parse_version(cpe_match.get("versionEndIncluding"))
+    end_exc = _parse_version(cpe_match.get("versionEndExcluding"))
+
+    parsed_cpe = _parse_cpe(str(cpe_match.get("criteria") or ""))
+    exact_raw = parsed_cpe[3] if parsed_cpe else "*"
+    exact_ver = None if exact_raw in {"*", "-", ""} else _parse_version(exact_raw)
+
+    if end_exc is not None or end_inc is not None or start_inc is not None or start_exc is not None:
+        if start_inc is not None and _compare_versions(actual, start_inc) < 0:
+            return "not_affected"
+        if start_exc is not None and _compare_versions(actual, start_exc) <= 0:
+            return "not_affected"
+        if end_exc is not None and _compare_versions(actual, end_exc) >= 0:
+            return "patched"
+        if end_inc is not None and _compare_versions(actual, end_inc) > 0:
+            return "patched"
+        return "vulnerable"
+
+    if exact_ver is not None:
+        cmp_val = _compare_versions(actual, exact_ver)
+        if cmp_val == 0:
+            return "vulnerable"
+        return "patched" if cmp_val > 0 else "not_affected"
+
+    return "unknown"
+
+
+def _normalise_token(value: str | None) -> str:
+    if not value:
+        return ""
+    return re.sub(r"[^a-z0-9]+", "", value.lower())
+
+
+def _device_matches_hw(device: DeviceInventory, hw_products: set[str]) -> bool:
+    model_tok = _normalise_token(device.model)
+    name_tok = _normalise_token(device.name)
+    for hw in hw_products:
+        hw_tok = _normalise_token(hw.replace("\\", ""))
+        if not hw_tok:
+            continue
+        if model_tok and (model_tok == hw_tok or hw_tok in model_tok or model_tok in hw_tok):
+            return True
+        if name_tok and (name_tok == hw_tok or hw_tok in name_tok):
+            return True
+    return False
+
+
+def _device_matches_product(device: DeviceInventory, product: str, hw_products: set[str]) -> bool:
+    if hw_products:
+        return _device_matches_hw(device, hw_products)
+    model_tok = _normalise_token(device.model)
+    name_tok = _normalise_token(device.name)
+    prod_tok = _normalise_token(product)
+    if not prod_tok:
+        return False
+    if model_tok and (model_tok in prod_tok or prod_tok in model_tok):
+        return True
+    if name_tok and (name_tok in prod_tok or prod_tok in name_tok):
+        return True
+    return False
+
+
+def _find_gateway_device(devices: list[DeviceInventory]) -> DeviceInventory | None:
+    for device in devices:
+        raw = {}
+        if device.raw_json:
+            try:
+                raw = json.loads(device.raw_json)
+            except json.JSONDecodeError:
+                raw = {}
+        dev_type = str(raw.get("type") or "").lower()
+        model_lower = (device.model or "").lower()
+        if dev_type in _GATEWAY_TYPES or any(model_lower.startswith(prefix) for prefix in _GATEWAY_TYPES):
+            return device
+    return None
+
+
+def evaluate_cve_against_inventory(
+    cve: CVEAlert,
+    devices: list[DeviceInventory],
+    *,
+    network_app_version: str | None = None,
+    unifi_os_version: str | None = None,
+) -> tuple[set[int], bool, bool]:
+    """Evaluate a CVE against the synced device inventory and console versions.
+
+    Returns:
+        (vulnerable_device_ids, console_vulnerable, all_matched_patched)
+        - vulnerable_device_ids: DeviceInventory IDs confirmed vulnerable (or matched without version range).
+        - console_vulnerable: True when UniFi Network / UniFi OS matches and is still vulnerable.
+        - all_matched_patched: True when at least one installed target matched this CVE's product
+          and every matched target is confirmed on a patched version (safe to auto-acknowledge).
+    """
+    if not cve.raw_json:
+        return set(), False, False
+    try:
+        raw = json.loads(cve.raw_json)
+    except json.JSONDecodeError:
+        return set(), False, False
+
+    configs = raw.get("configurations") or []
+    gateway = _find_gateway_device(devices)
+    os_version = unifi_os_version or (gateway.firmware_version if gateway else None)
+
+    vulnerable_ids: set[int] = set()
+    console_vulnerable = False
+    matched_any = False
+    any_unpatched = False
+
+    for config in configs:
+        nodes = config.get("nodes") or []
+        vuln_matches: list[dict[str, Any]] = []
+        hw_products: set[str] = set()
+        for node in nodes:
+            for match in node.get("cpeMatch") or []:
+                criteria = str(match.get("criteria") or "")
+                parsed = _parse_cpe(criteria)
+                if not parsed or parsed[1] not in _UBIQUITI_VENDORS:
+                    continue
+                part, _vendor, product, _ver = parsed
+                if match.get("vulnerable", True):
+                    vuln_matches.append(match)
+                elif part == "h":
+                    hw_products.add(product)
+
+        for match in vuln_matches:
+            parsed = _parse_cpe(str(match.get("criteria") or ""))
+            if not parsed:
+                continue
+            product = parsed[2]
+
+            if product in _NETWORK_APP_PRODUCTS and network_app_version:
+                matched_any = True
+                verdict = _evaluate_version_match(network_app_version, match)
+                if verdict in {"vulnerable", "unknown"}:
+                    any_unpatched = True
+                    console_vulnerable = True
+                    if gateway is not None:
+                        vulnerable_ids.add(gateway.id)
+                continue
+
+            if product in _UNIFI_OS_PRODUCTS and os_version:
+                matched_any = True
+                verdict = _evaluate_version_match(os_version, match)
+                if verdict in {"vulnerable", "unknown"}:
+                    any_unpatched = True
+                    console_vulnerable = True
+                    if gateway is not None:
+                        vulnerable_ids.add(gateway.id)
+                continue
+
+            for device in devices:
+                if not _device_matches_product(device, product, hw_products):
+                    continue
+                matched_any = True
+                verdict = _evaluate_version_match(device.firmware_version, match)
+                if verdict in {"vulnerable", "unknown"}:
+                    any_unpatched = True
+                    vulnerable_ids.add(device.id)
+
+    all_matched_patched = matched_any and not any_unpatched
+    return vulnerable_ids, console_vulnerable, all_matched_patched
 
 
 def _best_metric(cve: dict) -> tuple[float | None, str | None]:
@@ -162,23 +386,52 @@ async def _update_device_inventory() -> None:
 
 
 async def _match_cves_to_devices() -> None:
+    sysinfo = await unifi_client.get_sysinfo()
+    network_app_version = sysinfo.get("version") if isinstance(sysinfo, dict) else None
+    unifi_os_version = sysinfo.get("console_display_version") if isinstance(sysinfo, dict) else None
+    now = datetime.now(UTC)
+
     async with async_session_factory() as session:
-        devices = (await session.scalars(select(DeviceInventory))).all()
-        cves = (await session.scalars(select(CVEAlert))).all()
-        await session.execute(delete(CVEDeviceLink))
+        devices = list((await session.scalars(select(DeviceInventory))).all())
+        cves = list((await session.scalars(select(CVEAlert))).all())
+        previous_links = list((await session.scalars(select(CVEDeviceLink))).all())
+        previously_linked_cves = {link.cve_id for link in previous_links}
+
+        # Drop stale non-Ubiquiti false positives (e.g. provectus:ui Kafka UI) from earlier polls.
+        non_ubiquiti_ids: list[int] = []
+        valid_cves: list[CVEAlert] = []
         for cve in cves:
-            cpe_lower = (cve.affected_cpe or "").lower()
-            if not cpe_lower:
-                continue
-            for device in devices:
-                model_lower = (device.model or "").lower().replace(" ", "_")
-                name_lower = (device.name or "").lower().replace(" ", "_")
-                if (model_lower and model_lower in cpe_lower) or (name_lower and name_lower in cpe_lower):
-                    await session.execute(
-                        insert(CVEDeviceLink)
-                        .values(cve_id=cve.cve_id, device_id=device.id)
-                        .on_conflict_do_nothing()
-                    )
+            if cve.source == "nvd" and cve.affected_cpe:
+                cpes = [item.strip() for item in cve.affected_cpe.split(",") if item.strip()]
+                if cpes and not any(_is_ubiquiti_cpe(cpe) for cpe in cpes):
+                    non_ubiquiti_ids.append(cve.id)
+                    continue
+            valid_cves.append(cve)
+        if non_ubiquiti_ids:
+            await session.execute(delete(CVEAlert).where(CVEAlert.id.in_(non_ubiquiti_ids)))
+            log.info("Removed %d non-Ubiquiti false-positive CVE alert(s)", len(non_ubiquiti_ids))
+
+        await session.execute(delete(CVEDeviceLink))
+        auto_acked = 0
+        for cve in valid_cves:
+            vulnerable_ids, console_vulnerable, all_matched_patched = evaluate_cve_against_inventory(
+                cve,
+                devices,
+                network_app_version=network_app_version,
+                unifi_os_version=unifi_os_version,
+            )
+            for device_id in vulnerable_ids:
+                session.add(CVEDeviceLink(cve_id=cve.cve_id, device_id=device_id))
+            if (
+                cve.acknowledged_at is None
+                and not vulnerable_ids
+                and not console_vulnerable
+                and (all_matched_patched or cve.cve_id in previously_linked_cves)
+            ):
+                cve.acknowledged_at = now
+                auto_acked += 1
+        if auto_acked:
+            log.info("Auto-acknowledged %d patched CVE alert(s)", auto_acked)
         await session.commit()
 
 

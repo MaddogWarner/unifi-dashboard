@@ -130,6 +130,17 @@ async def get_devices() -> list[dict]:
     return _data_items(data)
 
 
+async def get_sysinfo() -> dict:
+    base_v1, _base_v2, api_key, verify = await _load_config()
+    try:
+        data = await _get(f"{base_v1}/stat/sysinfo", api_key, verify)
+        items = _data_items(data)
+        return items[0] if items and isinstance(items[0], dict) else {}
+    except Exception:
+        log.debug("Unable to fetch UniFi sysinfo; continuing without console application version")
+        return {}
+
+
 async def get_firewall_groups() -> list[dict]:
     base_v1, _base_v2, api_key, verify = await _load_config()
     data = await _get(f"{base_v1}/rest/firewallgroup", api_key, verify)

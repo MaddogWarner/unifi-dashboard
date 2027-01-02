@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.7.1] - 02/01/2027
+
+### Fixed
+
+- Device inventory sync now prunes stale rows no longer returned by UniFi,
+  clearing duplicate entries left behind when UniFi Network upgraded device IDs
+  from MongoDB ObjectIds to UUIDs (or when devices are re-adopted/removed).
+- Gateway devices now record `lan_ip` (management LAN address) instead of the
+  top-level `ip` field, which UniFi populates with the WAN address on UDR/UDM
+  gateways.
+
+### Upgrade notes
+
+- No schema or environment variable changes. Pull the new images, restart
+  (`docker compose pull && docker compose up -d`), and trigger a CVE refresh
+  (or wait for the next poll) to prune existing duplicate rows and update the
+  gateway IP.
+
 ## [2.7.0] - 02/01/2027
 
 ### Changed

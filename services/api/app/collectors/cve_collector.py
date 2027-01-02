@@ -137,11 +137,13 @@ async def _run_bulletin_scrape(proxy: str | None) -> None:
 async def _update_device_inventory() -> None:
     devices = await unifi_client.get_devices()
     now = datetime.now(UTC)
+    seen_uids: set[str] = set()
     async with async_session_factory() as session:
         for device in devices:
             uid = device.get("_id") or device.get("id") or device.get("mac")
             if not uid:
                 continue
+            seen_uids.add(uid)
             existing = await session.scalar(select(DeviceInventory).where(DeviceInventory.unifi_id == uid))
             if existing is None:
                 existing = DeviceInventory(unifi_id=uid)
@@ -149,10 +151,13 @@ async def _update_device_inventory() -> None:
             existing.name = device.get("name") or device.get("hostname")
             existing.model = device.get("model")
             existing.firmware_version = device.get("version")
-            existing.ip_address = device.get("ip")
+            # Gateways report their WAN address in "ip" and their management address in "lan_ip".
+            existing.ip_address = device.get("lan_ip") or device.get("ip")
             existing.site = settings.unifi_site
             existing.raw_json = _json(device)
             existing.synced_at = now
+        if seen_uids:
+            await session.execute(delete(DeviceInventory).where(DeviceInventory.unifi_id.not_in(seen_uids)))
         await session.commit()
 
 

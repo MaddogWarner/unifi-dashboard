@@ -467,7 +467,12 @@ export const updateSettings = (settings: Record<string, string>) =>
 export type NotificationTestResult = { channel: string; ok: boolean; error: string | null };
 export const testNotifications = () =>
   post<NotificationTestResult[]>("/notifications/test", {});
-export const getCVEAlerts = (params?: { severity?: string; acknowledged?: boolean; limit?: number }) => {
+export const getCVEAlerts = (params?: {
+  severity?: string;
+  acknowledged?: boolean;
+  affected_only?: boolean;
+  limit?: number;
+}) => {
   const query = new URLSearchParams();
   Object.entries(params ?? {}).forEach(([key, value]) => {
     if (value !== undefined) query.set(key, String(value));

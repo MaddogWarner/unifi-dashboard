@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.8.2] - 02/01/2027
+
+### Added
+
+- `affected_only` query parameter on `GET /api/v1/cve/alerts` and an **Only
+  affecting my devices** toggle (enabled by default) in Threats → CVE Alerts so
+  unrelated Ubiquiti ecosystem advisories do not clutter active device alerts.
+
+### Changed
+
+- Scoped the Dashboard Attention CVE rollup to unacknowledged CVEs affecting
+  tracked devices or console software (plus advisories without CPE filters),
+  matching the Security Assessment CVE check.
+
+### Upgrade notes
+
+- No schema or environment variable changes. Pull the new images and restart
+  (`docker compose pull && docker compose up -d`).
+
 ## [2.8.1] - 02/01/2027
 
 ### Added

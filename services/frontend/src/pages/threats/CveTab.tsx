@@ -15,11 +15,17 @@ export function CveTab() {
   const queryClient = useQueryClient();
   const [severity, setSeverity] = useState("");
   const [hideAcknowledged, setHideAcknowledged] = useState(true);
+  const [affectedOnly, setAffectedOnly] = useState(true);
   const devices = useQuery({ queryKey: ["cve-devices"], queryFn: getCVEDevices });
   const alerts = useQuery({
-    queryKey: ["cve-alerts", severity, hideAcknowledged],
+    queryKey: ["cve-alerts", severity, hideAcknowledged, affectedOnly],
     queryFn: () =>
-      getCVEAlerts({ severity: severity || undefined, acknowledged: hideAcknowledged ? false : undefined, limit: 100 })
+      getCVEAlerts({
+        severity: severity || undefined,
+        acknowledged: hideAcknowledged ? false : undefined,
+        affected_only: affectedOnly || undefined,
+        limit: 100
+      })
   });
   const acknowledge = useMutation({
     mutationFn: acknowledgeCVE,
@@ -92,6 +98,14 @@ export function CveTab() {
             <label className="flex items-center gap-2 text-sm text-fg-muted">
               <input
                 type="checkbox"
+                checked={affectedOnly}
+                onChange={(event) => setAffectedOnly(event.target.checked)}
+              />
+              Only affecting my devices
+            </label>
+            <label className="flex items-center gap-2 text-sm text-fg-muted">
+              <input
+                type="checkbox"
                 checked={hideAcknowledged}
                 onChange={(event) => setHideAcknowledged(event.target.checked)}
               />
@@ -147,6 +161,15 @@ export function CveTab() {
                   </td>
                 </tr>
               ))}
+              {!alerts.isLoading && (alerts.data?.items.length ?? 0) === 0 ? (
+                <tr className="border-t border-line">
+                  <td className="p-4 text-center text-sm text-fg-muted" colSpan={8}>
+                    {affectedOnly
+                      ? "No active CVEs affecting your tracked devices."
+                      : "No CVE alerts match these filters."}
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>

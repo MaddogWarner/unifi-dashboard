@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import audit_event
@@ -20,6 +20,7 @@ router = APIRouter()
 async def get_cve_alerts(
     severity: str | None = None,
     acknowledged: bool | None = False,
+    affected_only: bool = False,
     skip: int = 0,
     limit: int = Query(default=50, le=200),
     db: AsyncSession = Depends(get_db),
@@ -29,6 +30,15 @@ async def get_cve_alerts(
         stmt = stmt.where(CVEAlert.severity == severity.upper())
     if acknowledged is False:
         stmt = stmt.where(CVEAlert.acknowledged_at.is_(None))
+    if affected_only:
+        linked_ids = select(CVEDeviceLink.cve_id)
+        stmt = stmt.where(
+            or_(
+                CVEAlert.cve_id.in_(linked_ids),
+                CVEAlert.affected_cpe.is_(None),
+                CVEAlert.affected_cpe == "",
+            )
+        )
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0
     alerts = (
         await db.scalars(stmt.order_by(CVEAlert.cvss_score.desc().nullslast()).offset(skip).limit(limit))

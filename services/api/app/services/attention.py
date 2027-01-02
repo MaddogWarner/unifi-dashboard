@@ -2,11 +2,11 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.assessment import AssessmentRun
-from app.models.cve import CVEAlert
+from app.models.cve import CVEAlert, CVEDeviceLink
 from app.models.firewall import FirewallLog, FirewallPolicy
 from app.models.threat import ThreatEvent
 from app.schemas.dashboard import AttentionItemOut, DashboardAttentionOut, DashboardStatusOut
@@ -126,8 +126,19 @@ async def build_attention(
             )
         )
 
+    linked_cve_ids = select(CVEDeviceLink.cve_id)
+    applicable_cve_filter = or_(
+        CVEAlert.cve_id.in_(linked_cve_ids),
+        CVEAlert.affected_cpe.is_(None),
+        CVEAlert.affected_cpe == "",
+    )
     unacknowledged_cves = (
-        await db.scalar(select(func.count()).select_from(CVEAlert).where(CVEAlert.acknowledged_at.is_(None))) or 0
+        await db.scalar(
+            select(func.count())
+            .select_from(CVEAlert)
+            .where(CVEAlert.acknowledged_at.is_(None), applicable_cve_filter)
+        )
+        or 0
     )
     high_unacknowledged_cves = (
         await db.scalar(
@@ -135,6 +146,7 @@ async def build_attention(
             .select_from(CVEAlert)
             .where(
                 CVEAlert.acknowledged_at.is_(None),
+                applicable_cve_filter,
                 CVEAlert.severity.in_(("CRITICAL", "HIGH")),
             )
         )

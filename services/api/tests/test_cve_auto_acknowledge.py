@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.collectors import cve_collector
 from app.database import Base
 from app.models.cve import CVEAlert, CVEDeviceLink, DeviceInventory
+from app.routers.cve import get_cve_alerts
 from app.services.assessment import check_cve_posture
+from app.services.attention import build_attention
 
 
 def _nvd_raw(
@@ -150,6 +152,63 @@ def test_auto_acknowledges_patched_network_app_and_device_cves_and_purges_non_ub
                 posture = check_cve_posture(devs, unacked, links)
                 assert posture.status == "pass"
                 assert "1 unrelated Ubiquiti ecosystem" in posture.detail
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_affected_only_filter_and_attention_rollup() -> None:
+    async def scenario() -> None:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def reachable() -> bool:
+            return True
+
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
+            async with factory() as session:
+                sw = DeviceInventory(
+                    unifi_id="dev-sw",
+                    name="USW Flex 2.5G 5 comms",
+                    model="USWED35",
+                    firmware_version="2.1.8.971",
+                    ip_address="192.168.1.29",
+                    raw_json="{}",
+                )
+                linked_cve = CVEAlert(
+                    cve_id="CVE-2023-35085",
+                    severity="CRITICAL",
+                    source="nvd",
+                    affected_cpe="cpe:2.3:o:ui:unifi_switch_firmware:*:*:*:*:*:*:*:*",
+                    raw_json="{}",
+                )
+                unrelated_cve = CVEAlert(
+                    cve_id="CVE-2026-50747",
+                    severity="CRITICAL",
+                    source="nvd",
+                    affected_cpe="cpe:2.3:a:ui:unifi_talk_application:*:*:*:*:*:*:*:*",
+                    raw_json="{}",
+                )
+                session.add_all([sw, linked_cve, unrelated_cve])
+                await session.flush()
+                session.add(CVEDeviceLink(cve_id="CVE-2023-35085", device_id=sw.id))
+                await session.commit()
+
+                filtered = await get_cve_alerts(acknowledged=False, affected_only=True, limit=50, db=session)
+                assert filtered.total == 1
+                assert [item.cve_id for item in filtered.items] == ["CVE-2023-35085"]
+
+                all_open = await get_cve_alerts(acknowledged=False, affected_only=False, limit=50, db=session)
+                assert all_open.total == 2
+
+                attention_out = await build_attention(session, connectivity_check=reachable)
+                cve_items = [item for item in attention_out.items if item.category == "cve"]
+                assert len(cve_items) == 1
+                assert cve_items[0].title == "1 unacknowledged CVE alert"
         finally:
             await engine.dispose()
 

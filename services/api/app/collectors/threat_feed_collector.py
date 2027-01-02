@@ -5,12 +5,12 @@ import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
+from app.config import settings as app_config
 from app.database import async_session_factory
 from app.models.settings import AppSetting
 from app.models.threatfeed import (
@@ -19,11 +19,14 @@ from app.models.threatfeed import (
     ThreatFeedRule,
     ThreatFeedSource,
 )
+from app.security import decrypt_secret, sanitise_error, validate_outbound_url
 from app.services import unifi_client
 
 log = logging.getLogger(__name__)
 
 CHUNK_SIZE = 500
+MAX_FEED_BYTES = 20 * 1024 * 1024
+MAX_MISP_PAGES = 100
 THREAT_FEED_RULE_INDEX_START = 20000
 THREAT_FEED_GROUP_PREFIX = "ThreatFeed-"
 THREAT_FEED_RULE_PREFIX = "Block-ThreatFeed-"
@@ -274,39 +277,29 @@ async def _get_or_create_zone_policy(
     return await unifi_client.create_zone_policy(policy_payload)
 
 
-def validate_outbound_url(url: str, allow_private: bool = False) -> None:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise ValueError("URL must be http or https")
-    host = parsed.hostname.lower()
-    if host in {"localhost", "metadata.google.internal"}:
-        raise ValueError("local or metadata endpoints are not allowed")
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return
-    blocked = ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved
-    if not allow_private:
-        blocked = blocked or ip.is_private
-    if blocked:
-        raise ValueError("private, local, multicast, or reserved IP feed URLs are not allowed")
-
-
 async def _fetch_feed(url: str, proxy: str | None) -> list[str]:
-    validate_outbound_url(url)
-    async with httpx.AsyncClient(proxy=proxy, timeout=60) as client:
-        response = await client.get(url)
-        response.raise_for_status()
+    validate_outbound_url(url, require_dns=True)
+    if proxy:
+        validate_outbound_url(proxy, allow_private=True, require_dns=True)
+    chunks = bytearray()
+    async with httpx.AsyncClient(proxy=proxy, timeout=60, follow_redirects=False) as client:
+        async with client.stream("GET", url) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "")
+            async for chunk in response.aiter_bytes():
+                chunks.extend(chunk)
+                if len(chunks) > MAX_FEED_BYTES:
+                    raise ValueError(f"Threat feed exceeded {MAX_FEED_BYTES} byte limit")
+    body_text = chunks.decode("utf-8", errors="replace")
 
     entries: list[str] = []
-    content_type = response.headers.get("content-type", "")
     if "json" in content_type or url.endswith(".json"):
         try:
-            data = response.json()
+            data = json.loads(body_text)
         except json.JSONDecodeError:
             # JSONL — one JSON object per line (e.g. Spamhaus DROP v4)
             data = []
-            for line in response.text.splitlines():
+            for line in body_text.splitlines():
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
@@ -321,7 +314,7 @@ async def _fetch_feed(url: str, proxy: str | None) -> list[str]:
                     if cidr:
                         entries.append(str(cidr).strip())
     else:
-        for line in response.text.splitlines():
+        for line in body_text.splitlines():
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 continue
@@ -337,19 +330,22 @@ async def _fetch_feed(url: str, proxy: str | None) -> list[str]:
 
 
 async def _fetch_misp_feed(source: ThreatFeedSource) -> list[str]:
-    validate_outbound_url(source.url, allow_private=True)
+    validate_outbound_url(source.url, allow_private=True, require_dns=True)
     endpoint = f"{source.url.rstrip('/')}/attributes/restSearch"
     headers = {
-        "Authorization": source.api_key or "",
+        "Authorization": decrypt_secret(source.api_key),
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
     valid: set[str] = set()
     page_size = 500
     page = 1
+    verify: bool | str = (
+        app_config.misp_ca_bundle if app_config.misp_ca_bundle else bool(source.misp_verify_ssl)
+    )
 
-    async with httpx.AsyncClient(verify=bool(source.misp_verify_ssl), timeout=60) as client:
-        while True:
+    async with httpx.AsyncClient(verify=verify, timeout=60, follow_redirects=False) as client:
+        while page <= MAX_MISP_PAGES:
             body = {
                 "returnFormat": "json",
                 "type": ["ip-src", "ip-dst", "ip-src|port", "ip-dst|port", "cidr"],
@@ -360,6 +356,9 @@ async def _fetch_misp_feed(source: ThreatFeedSource) -> list[str]:
             }
             response = await client.post(endpoint, json=body, headers=headers)
             response.raise_for_status()
+            raw_content = getattr(response, "content", None)
+            if isinstance(raw_content, (bytes, bytearray)) and len(raw_content) > MAX_FEED_BYTES:
+                raise ValueError(f"MISP response exceeded {MAX_FEED_BYTES} byte limit")
             data = response.json()
             attributes = data.get("response", {}).get("Attribute", []) or data.get("Attribute", [])
             if not isinstance(attributes, list):
@@ -415,7 +414,7 @@ async def _poll_all_feeds(proxy: str | None) -> None:
             async with async_session_factory() as session:
                 src = await session.get(ThreatFeedSource, source.id)
                 if src:
-                    src.last_error = str(exc)
+                    src.last_error = sanitise_error(exc)
                     src.last_polled_at = datetime.now(UTC)
                     await session.commit()
 
@@ -1028,7 +1027,7 @@ async def run_threat_feed_collector_once() -> None:
     if not enabled:
         await _cleanup_unifi_rules()
         return
-    proxy_url = await _get_setting("http_proxy.url", "")
+    proxy_url = decrypt_secret(await _get_setting("http_proxy.url", ""))
     proxy_enabled = (await _get_setting("http_proxy.enabled", "false")).lower() == "true"
     apply_mode = await _get_setting("threat_feed.apply_mode", "preview")
     direction_mode = await _get_setting("threat_feed.direction_mode", "inbound")

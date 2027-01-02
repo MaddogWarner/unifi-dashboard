@@ -1,12 +1,16 @@
 services:
   postgres:
     image: postgres:16-alpine
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-unifi_dashboard}
       POSTGRES_USER: ${POSTGRES_USER:-dashboard}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      - db_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dashboard}"]
       interval: 5s
@@ -18,12 +22,23 @@ services:
     image: ghcr.io/maddogwarner/unifi-dashboard/api:latest
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
     env_file: .env
     environment:
       POSTGRES_HOST: postgres
       SCANNER_BASE_URL: http://scanner:8002
+      SCANNER_AUTH_TOKEN: ${SCANNER_AUTH_TOKEN:-}
     ports:
       - "${SYSLOG_PORT:-514}:${SYSLOG_PORT:-514}/udp"
+    networks:
+      - edge
+      - db_net
+      - scanner_net
+      - mcp_net
     depends_on:
       postgres:
         condition: service_healthy
@@ -36,6 +51,21 @@ services:
       args:
         APP_VERSION: ${APP_VERSION:-0.0.0-dev}
     image: ghcr.io/maddogwarner/unifi-dashboard/frontend:latest
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    networks:
+      - edge
     depends_on:
       - api
 
@@ -44,9 +74,16 @@ services:
     image: ghcr.io/maddogwarner/unifi-dashboard/mcp:latest
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
     env_file: .env
     environment:
       API_BASE_URL: http://api:8000
+    networks:
+      - mcp_net
     depends_on:
       - api
     ports:
@@ -55,9 +92,20 @@ services:
   scanner:
     build: ./services/scanner
     image: ghcr.io/maddogwarner/unifi-dashboard/scanner:latest
+    cap_drop:
+      - ALL
     cap_add:
       - NET_RAW
       - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      SCANNER_AUTH_TOKEN: ${SCANNER_AUTH_TOKEN:-}
+    networks:
+      - scanner_net
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=3).read()"]
       interval: 5s
@@ -65,18 +113,43 @@ services:
       retries: 10
 
   nginx:
-    image: nginx:alpine
+    build: ./nginx
+    image: ghcr.io/maddogwarner/unifi-dashboard/nginx:latest
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     ports:
       - "80:80"
       - "443:443"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/entrypoint.sh:/entrypoint.sh:ro
       - ./certs:/etc/nginx/certs
+    networks:
+      - edge
     depends_on:
       - api
       - frontend
+
+networks:
+  edge:
+  db_net:
+    internal: true
+  scanner_net:
+  mcp_net:
 
 volumes:
   pgdata:

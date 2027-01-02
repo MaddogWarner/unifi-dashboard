@@ -35,8 +35,8 @@ export default function Setup() {
     setLoading(true);
     try {
       await apiRegister(email, password);
-      const token = await apiLogin(email, password);
-      await auth.login(token);
+      await apiLogin(email, password);
+      await auth.login();
       window.location.href = "/";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Setup failed");

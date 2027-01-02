@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import audit_event
-from app.auth import current_active_user
+from app.auth import current_superuser
 from app.collectors.cve_collector import run_cve_collector_once
 from app.database import get_db
 from app.models.cve import CVEAlert, CVEDeviceLink, DeviceInventory
@@ -64,7 +64,7 @@ async def get_cve_alerts(
 async def acknowledge_cve(
     alert_id: int,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    user: User = Depends(current_superuser),
 ) -> dict[str, bool]:
     alert = await db.get(CVEAlert, alert_id)
     if not alert:
@@ -90,7 +90,7 @@ async def get_devices(db: AsyncSession = Depends(get_db)) -> list[DeviceInventor
 
 
 @router.post("/refresh")
-async def refresh_cve(user: User = Depends(current_active_user)) -> dict[str, str | bool]:
+async def refresh_cve(user: User = Depends(current_superuser)) -> dict[str, str | bool]:
     asyncio.create_task(run_cve_collector_once())
     audit_event("cve.refresh_triggered", user=user)
     return {"ok": True, "message": "CVE refresh triggered"}

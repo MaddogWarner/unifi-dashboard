@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.9.0] - 02/01/2027
+
+### Security
+
+- **RBAC and credential exfiltration protection:** restricted settings (`GET`/`PUT`), threat-feed management and rule approvals, on-demand port scans, notification tests, and CVE alert mutations to superuser accounts (`current_superuser`). Updating `unifi.host`, `notifications.ntfy_url`, or a MISP server URL now requires re-entering the paired credential so masked secrets cannot be redirected to an untrusted host.
+- **SSRF and URL validation hardening:** `validate_outbound_url()` now resolves hostnames via DNS, blocks Docker internal service names, unspecified `0.0.0.0`, non-global/CGNAT ranges, and decimal/hex/octal IPv4 encodings, and is applied to `unifi.host`, `http_proxy.url`, and outbound notification/collector fetches with `follow_redirects=False`. `unifi.site` is validated against `^[A-Za-z0-9_-]{1,64}$`.
+- **Syslog UDP 514 hardening:** replaced unbounded per-datagram task spawning with a bounded queue and single worker, added optional `SYSLOG_ALLOWED_SOURCES` source-IP/CIDR filtering, validated `SRC`/`DST` IP addresses before database insertion, and sanitised control characters in logs.
+- **Session security and startup checks:** rejected placeholder or short (`<32` char) `AUTH_SECRET` values at startup, separated JWT/reset/verification keys via HKDF-SHA256, migrated the web UI from `localStorage` tokens to `HttpOnly; Secure; SameSite=Strict` session cookies, and added server-side token revocation (`user.token_version`, Alembic migration `016_add_user_token_version`) on password change and logout.
+- **Secrets encrypted at rest and safe errors:** encrypted stored API keys, tokens, webhook URLs, and proxy URLs in PostgreSQL using Fernet (`enc:v1:`) keyed from `SETTINGS_ENCRYPTION_KEY` (or HKDF-derived from `AUTH_SECRET`), with automatic startup migration of legacy plaintext rows. Sanitised error messages returned by HTTP 500s and stored feed/scan errors.
+- **Scanner hardening:** validated `ports` strictly (max 1,024 ports per scan), killed and reaped `nmap` child processes on timeout (HTTP 504), added a concurrency semaphore, added optional internal `SCANNER_AUTH_TOKEN` authentication, switched XML parsing to `defusedxml`, and dropped all Linux capabilities except `NET_RAW`/`NET_ADMIN` on the scanner container.
+- **Container, transport, and CI hardening:** segmented Docker Compose networks (`edge`, internal `db_net`, `scanner_net`, `mcp_net`), added `no-new-privileges` and read-only root filesystems, moved `openssl` into `nginx/Dockerfile` with SAN-enabled certificates, added `UNIFI_CA_BUNDLE`/`MISP_CA_BUNDLE` support, bounded outbound HTTP/gzip sizes and `Retry-After` delays, pinned GitHub Actions to commit SHAs, fixed `pip-audit` scope, and made CI security gates blocking.
+
+### Upgrade notes
+
+- Runs Alembic migration `016_add_user_token_version` and automatically encrypts existing plaintext secrets in `app_settings` and `threat_feed_sources` on first startup.
+- Existing browser sessions will be prompted to sign in again after upgrading to `HttpOnly` cookie sessions.
+- Ensure `AUTH_SECRET` in `.env` is at least 32 characters and not the example placeholder before starting the upgraded `api` container.
+
 ## [2.8.2] - 02/01/2027
 
 ### Added

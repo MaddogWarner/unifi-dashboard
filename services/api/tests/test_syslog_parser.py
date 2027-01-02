@@ -89,12 +89,11 @@ def test_oversize_dropped_before_decoding(caplog: pytest.LogCaptureFixture) -> N
             pytest.fail("oversize datagrams must not be decoded")
 
     protocol = SyslogProtocol()
-    with patch("app.collectors.syslog.asyncio.create_task") as create_task:
-        with caplog.at_level(logging.WARNING):
-            protocol.datagram_received(Undecodable(b"secret-payload".ljust(4097, b"x")), ("127.0.0.1", 123))
+    with caplog.at_level(logging.WARNING):
+        protocol.datagram_received(Undecodable(b"secret-payload".ljust(4097, b"x")), ("127.0.0.1", 123))
     assert protocol.received_count == protocol.unparsed_count == 1
     assert protocol.parsed_count == 0
-    create_task.assert_not_called()
+    assert protocol.queue.empty()
     assert "oversize" in caplog.text and "4097 bytes" in caplog.text
     assert "secret-payload" not in caplog.text
 
@@ -102,13 +101,11 @@ def test_oversize_dropped_before_decoding(caplog: pytest.LogCaptureFixture) -> N
 @pytest.mark.asyncio
 async def test_cap_is_in_bytes_and_boundary_is_accepted() -> None:
     protocol = SyslogProtocol()
-    with patch.object(protocol, "_process", new_callable=AsyncMock) as process:
-        with patch("app.collectors.syslog.asyncio.create_task") as create_task:
-            protocol.datagram_received(b"x" * 4096, ("127.0.0.1", 123))
-            await create_task.call_args.args[0]
-        process.assert_awaited_once_with("x" * 4096)
+    protocol.datagram_received(b"x" * 4096, ("127.0.0.1", 123))
+    assert protocol.queue.get_nowait() == "x" * 4096
     protocol.datagram_received(("é" * 2049).encode(), ("127.0.0.1", 123))
     assert protocol.unparsed_count == 1
+    assert protocol.queue.empty()
 
 
 @pytest.mark.asyncio

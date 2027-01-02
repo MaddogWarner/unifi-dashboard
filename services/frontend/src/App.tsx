@@ -16,7 +16,7 @@ import Setup from "./pages/Setup";
 import { Threats } from "./pages/Threats";
 
 export default function App() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const location = useLocation();
   const [setupChecked, setSetupChecked] = useState(false);
   const [configured, setConfigured] = useState(true);
@@ -42,7 +42,7 @@ export default function App() {
       .finally(() => setSetupChecked(true));
   }, []);
 
-  if (!setupChecked) return null;
+  if (!setupChecked || authLoading) return null;
 
   if (!configured) {
     return (

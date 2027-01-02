@@ -15,33 +15,37 @@ jobs:
     name: security
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
 
-      - name: Install audit tools
-        run: pip install pip-audit bandit
+      - name: Install audit tools and service dependencies
+        run: |
+          python -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install --upgrade pip
+          /tmp/audit-venv/bin/pip install ./services/api ./services/mcp ./services/scanner
+          pip install pip-audit bandit semgrep
 
-      - name: pip-audit
-        run: pip-audit || true
+      - name: pip-audit (installed service packages)
+        run: |
+          /tmp/audit-venv/bin/pip freeze > /tmp/service-requirements.txt
+          pip-audit -r /tmp/service-requirements.txt --no-deps --disable-pip
 
       - name: Bandit SAST
-        run: bandit -r . -ll -x ./.git,./node_modules --quiet || true
+        run: bandit -r services/api/app services/mcp/server.py services/scanner/scanner.py -ll --quiet
 
       - name: Semgrep
-        run: |
-          pip install semgrep
-          semgrep --config=p/default --config=p/secrets --config=p/owasp-top-ten --error --quiet || true
+        run: semgrep --config=p/default --config=p/secrets --config=p/owasp-top-ten --error --quiet services/ nginx/
 
       - name: Trivy filesystem scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -53,9 +57,11 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
 
       - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        if: always() && hashFiles('trivy-results.sarif') != ''
         with:
           sarif_file: trivy-results.sarif

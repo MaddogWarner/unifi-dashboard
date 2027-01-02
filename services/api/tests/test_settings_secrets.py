@@ -9,6 +9,7 @@ from app.models.settings import AppSetting
 from app.models.user import User
 from app.routers.settings import SECRET_MASK, SECRET_SETTINGS, get_settings, update_settings
 from app.schemas.settings import SettingsUpdate
+from app.security import decrypt_secret, is_encrypted_secret
 
 REAL_VALUES = {
     "unifi.api_key": "real-api-key",
@@ -88,7 +89,8 @@ def test_put_with_new_value_replaces_and_invalid_url_still_rejected() -> None:
         assert result["unifi.api_key"] == SECRET_MASK
         row = await db.get(AppSetting, "unifi.api_key")
         await db.refresh(row)
-        assert row.value == "new"
+        assert is_encrypted_secret(row.value)
+        assert decrypt_secret(row.value) == "new"
 
         with pytest.raises(HTTPException, match="notifications.webhook_url"):
             await update_settings(

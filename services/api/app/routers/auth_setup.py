@@ -6,7 +6,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import audit_event
-from app.auth import current_active_user, current_superuser, get_user_manager
+from app.auth import SESSION_COOKIE_NAME, current_active_user, current_superuser, get_user_manager
+from app.config import settings as app_config
 from app.database import get_db
 from app.models.user import User
 from app.schemas.user import UserCreate
@@ -78,11 +79,22 @@ async def change_password(
     await user_manager.user_db.session.execute(
         update(User)
         .where(User.id == user.id)
-        .values(hashed_password=user_manager.password_helper.hash(body.new_password))
+        .values(
+            hashed_password=user_manager.password_helper.hash(body.new_password),
+            token_version=User.token_version + 1,
+        )
     )
     await user_manager.user_db.session.commit()
     audit_event("auth.password_changed", user=user)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=app_config.auth_cookie_secure,
+        samesite="strict",
+    )
+    return response
 
 
 @router.get("/users", response_model=list[UserInfo])

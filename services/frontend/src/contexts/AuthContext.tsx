@@ -1,36 +1,62 @@
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { getCurrentUser } from "../lib/api";
+import { apiLogout, getCurrentUser, getSessionUser } from "../lib/api";
+import type { UserInfo } from "../lib/api";
 import { useTheme } from "./ThemeContext";
 import type { Theme } from "./ThemeContext";
 
 interface AuthContextType {
-  token: string | null;
-  login: (token: string) => Promise<void>;
-  logout: () => void;
+  user: UserInfo | null;
+  loading: boolean;
+  login: () => Promise<void>;
+  logout: () => Promise<void>;
   isAuthenticated: boolean;
+  isSuperuser: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem("auth_token"));
+  const [user, setUser] = useState<UserInfo | null>(null);
+  const [loading, setLoading] = useState(true);
   const { setTheme } = useTheme();
 
-  const login = useCallback(async (nextToken: string) => {
-    localStorage.setItem("auth_token", nextToken);
-    setToken(nextToken);
-    const user = await getCurrentUser();
-    setTheme(user.theme === "dark" ? "dark" : ("light" as Theme));
+  useEffect(() => {
+    // Remove any legacy JWT left in localStorage from earlier versions.
+    localStorage.removeItem("auth_token");
+    getSessionUser()
+      .then((sessionUser) => {
+        setUser(sessionUser);
+        if (sessionUser) {
+          setTheme(sessionUser.theme === "dark" ? "dark" : ("light" as Theme));
+        }
+      })
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false));
   }, [setTheme]);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem("auth_token");
-    setToken(null);
+  const login = useCallback(async () => {
+    const nextUser = await getCurrentUser();
+    setUser(nextUser);
+    setTheme(nextUser.theme === "dark" ? "dark" : ("light" as Theme));
+  }, [setTheme]);
+
+  const logout = useCallback(async () => {
+    await apiLogout();
+    setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ token, login, logout, isAuthenticated: Boolean(token) }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        logout,
+        isAuthenticated: Boolean(user),
+        isSuperuser: Boolean(user?.is_superuser)
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

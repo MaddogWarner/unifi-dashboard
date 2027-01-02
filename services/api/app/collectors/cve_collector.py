@@ -1,8 +1,8 @@
 import asyncio
-import gzip
 import json
 import logging
 import re
+import zlib
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,12 +14,17 @@ from app.config import settings
 from app.database import async_session_factory
 from app.models.cve import CVEAlert, CVEDeviceLink, DeviceInventory
 from app.models.settings import AppSetting
+from app.security import decrypt_secret, validate_outbound_url
 from app.services import unifi_client
 
 log = logging.getLogger(__name__)
 
 NVD_MODIFIED_URL = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-modified.json.gz"
 UI_RELEASES_URL = "https://community.ui.com/releases"
+MAX_NVD_COMPRESSED_BYTES = 25 * 1024 * 1024
+MAX_NVD_DECOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_BULLETIN_PAGES = 20
+MAX_BULLETIN_BYTES = 5 * 1024 * 1024
 
 _UBIQUITI_VENDORS = {"ui", "ubnt", "ubiquiti"}
 _NETWORK_APP_PRODUCTS = {"unifi_network_application", "unifi_network_controller", "unifi_controller"}
@@ -286,11 +291,32 @@ def _best_metric(cve: dict) -> tuple[float | None, str | None]:
     return None, None
 
 
-async def _run_nvd_poll(proxy: str | None) -> None:
-    async with httpx.AsyncClient(proxy=proxy, timeout=60) as client:
-        response = await client.get(NVD_MODIFIED_URL)
+async def _download_bounded(client: httpx.AsyncClient, url: str, max_bytes: int) -> bytes:
+    chunks = bytearray()
+    async with client.stream("GET", url) as response:
         response.raise_for_status()
-    data = json.loads(gzip.decompress(response.content))
+        async for chunk in response.aiter_bytes():
+            chunks.extend(chunk)
+            if len(chunks) > max_bytes:
+                raise ValueError(f"Response from {url} exceeded {max_bytes} byte limit")
+    return bytes(chunks)
+
+
+def _decompress_gzip_bounded(raw: bytes, max_bytes: int) -> bytes:
+    decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    output = decompressor.decompress(raw, max_bytes + 1)
+    if len(output) > max_bytes or decompressor.unconsumed_tail:
+        raise ValueError(f"Decompressed NVD feed exceeded {max_bytes} byte limit")
+    tail = decompressor.flush(max_bytes - len(output) + 1)
+    if len(output) + len(tail) > max_bytes:
+        raise ValueError(f"Decompressed NVD feed exceeded {max_bytes} byte limit")
+    return output + tail
+
+
+async def _run_nvd_poll(proxy: str | None) -> None:
+    async with httpx.AsyncClient(proxy=proxy, timeout=60, follow_redirects=False) as client:
+        raw = await _download_bounded(client, NVD_MODIFIED_URL, MAX_NVD_COMPRESSED_BYTES)
+    data = json.loads(_decompress_gzip_bounded(raw, MAX_NVD_DECOMPRESSED_BYTES))
 
     async with async_session_factory() as session:
         for item in data.get("vulnerabilities", []):
@@ -327,15 +353,17 @@ async def _run_nvd_poll(proxy: str | None) -> None:
 
 
 async def _run_bulletin_scrape(proxy: str | None) -> None:
-    async with httpx.AsyncClient(proxy=proxy, timeout=30) as client:
-        response = await client.get(UI_RELEASES_URL)
-        response.raise_for_status()
-        paths = set(re.findall(r'href="(/releases/Security-Advisory-Bulletin[^"]+)"', response.text))
+    async with httpx.AsyncClient(proxy=proxy, timeout=30, follow_redirects=False) as client:
+        index_bytes = await _download_bounded(client, UI_RELEASES_URL, MAX_BULLETIN_BYTES)
+        index_text = index_bytes.decode("utf-8", errors="replace")
+        paths = sorted(set(re.findall(r'href="(/releases/Security-Advisory-Bulletin[^"]+)"', index_text)))[
+            :MAX_BULLETIN_PAGES
+        ]
         for path in paths:
             url = f"https://community.ui.com{path}"
-            page = await client.get(url)
-            page.raise_for_status()
-            for cve_id in set(re.findall(r"CVE-\d{4}-\d+", page.text)):
+            page_bytes = await _download_bounded(client, url, MAX_BULLETIN_BYTES)
+            page_text = page_bytes.decode("utf-8", errors="replace")
+            for cve_id in set(re.findall(r"CVE-\d{4}-\d+", page_text)):
                 async with async_session_factory() as session:
                     existing = await session.scalar(select(CVEAlert).where(CVEAlert.cve_id == cve_id))
                     if existing:
@@ -436,9 +464,11 @@ async def _match_cves_to_devices() -> None:
 
 
 async def run_cve_collector_once() -> None:
-    proxy_url = await _get_setting("http_proxy.url")
+    proxy_url = decrypt_secret(await _get_setting("http_proxy.url"))
     proxy_enabled = (await _get_setting("http_proxy.enabled", "false")).lower() == "true"
     proxy = proxy_url if proxy_enabled and proxy_url else None
+    if proxy:
+        validate_outbound_url(proxy, allow_private=True, require_dns=True)
     await _run_nvd_poll(proxy)
     await _run_bulletin_scrape(proxy)
     await _update_device_inventory()

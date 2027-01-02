@@ -30,9 +30,9 @@ export default function App() {
     queryFn: getDashboardAttention,
     enabled: isAuthenticated && configured
   });
-  const hasCriticalAttention = Boolean(
-    attention.data?.items.some((item) => item.severity === "critical")
-  );
+  const hasCriticalAttention =
+    Array.isArray(attention.data?.items) &&
+    attention.data.items.some((item) => item.severity === "critical");
   const alert = Boolean((assessment.data?.fail_count ?? 0) > 0 || hasCriticalAttention);
 
   useEffect(() => {

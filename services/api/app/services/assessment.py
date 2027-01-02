@@ -506,15 +506,22 @@ def check_cve_posture(
         if name:
             links_by_cve.setdefault(link.cve_id, []).append(name)
 
-    high_crit = [cve for cve in unacked_cves if cve.severity.upper() in {"CRITICAL", "HIGH"}]
-    other = [cve for cve in unacked_cves if cve.severity.upper() not in {"CRITICAL", "HIGH"}]
+    # Scope assessment deductions to CVEs linked to tracked devices/console or without CPE filters
+    # (e.g. generic Ubiquiti bulletins), so unrelated products like AirMax/Talk don't fail the score.
+    applicable_cves = [
+        cve for cve in unacked_cves if cve.cve_id in links_by_cve or not cve.affected_cpe
+    ]
+    unrelated_count = len(unacked_cves) - len(applicable_cves)
+
+    high_crit = [cve for cve in applicable_cves if cve.severity.upper() in {"CRITICAL", "HIGH"}]
+    other = [cve for cve in applicable_cves if cve.severity.upper() not in {"CRITICAL", "HIGH"}]
 
     evidence = [
         AssessmentEvidence(
             type="cve_alert",
             matched_name=cve.cve_id,
             service=cve.severity.upper(),
-            reason=", ".join(links_by_cve.get(cve.cve_id, [])) or "Unmatched device",
+            reason=", ".join(links_by_cve.get(cve.cve_id, [])) or "Advisory (no CPE filter)",
             source=cve.source,
             observed_at=cve.published_at or cve.created_at,
         )
@@ -528,7 +535,7 @@ def check_cve_posture(
             "check_cve_posture",
             "Device firmware CVE posture",
             "fail",
-            f"{len(high_crit)} unacknowledged critical/high CVE(s): {ids}{suffix}.",
+            f"{len(high_crit)} unacknowledged critical/high CVE(s) affecting tracked devices: {ids}{suffix}.",
             "Patch affected UniFi firmware or acknowledge advisories that do not apply to your deployment.",
             weight=15,
             evidence=evidence,
@@ -538,16 +545,21 @@ def check_cve_posture(
             "check_cve_posture",
             "Device firmware CVE posture",
             "warn",
-            f"{len(other)} unacknowledged medium/low CVE advisory(ies) open.",
+            f"{len(other)} unacknowledged medium/low CVE advisory(ies) affecting tracked devices.",
             "Review open advisories in Threats → CVE Alerts and schedule firmware updates.",
             weight=15,
             evidence=evidence,
         )
+    extra = (
+        f" ({unrelated_count} unrelated Ubiquiti ecosystem advisory(ies) in CVE Alerts)"
+        if unrelated_count
+        else ""
+    )
     return _result(
         "check_cve_posture",
         "Device firmware CVE posture",
         "pass",
-        f"No unacknowledged CVEs across {len(devices)} tracked UniFi device(s).",
+        f"No unacknowledged CVEs affecting your {len(devices)} tracked UniFi device(s){extra}.",
         "Keep UniFi OS and device firmware up to date.",
         weight=15,
     )

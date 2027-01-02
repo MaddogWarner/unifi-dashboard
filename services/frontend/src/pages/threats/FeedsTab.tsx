@@ -21,8 +21,9 @@ import {
 import type { ThreatFeedSource, ThreatFeedUpdatePayload } from "../../lib/api";
 
 const fieldClass =
-  "rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const tableHeadClass = "bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400";
+  "rounded-md border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
+const tableHeadClass = "bg-surface-elevated text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
+const chartAxisTick = { fill: "var(--fg-muted)", fontSize: 11 };
 
 export function FeedsTab() {
   const queryClient = useQueryClient();
@@ -184,22 +185,22 @@ export function FeedsTab() {
 
       <Card>
         <div className="grid gap-3 text-sm md:grid-cols-6">
-          <span className={status.data?.enabled ? "font-semibold text-emerald-700" : "font-semibold text-slate-500"}>
+          <span className={status.data?.enabled ? "font-semibold text-success-fg" : "font-semibold text-fg-muted"}>
             {status.data?.enabled ? "Active" : "Disabled"}
           </span>
-          <span>Mode: {status.data?.apply_mode === "auto" ? "Auto Push" : "Manual"}</span>
-          <span>Direction: {status.data?.direction_mode === "bidirectional" ? "Bidirectional" : "Inbound"}</span>
-          <span>Last updated: {formatDate(status.data?.last_updated)}</span>
-          <span>{(status.data?.total_entries ?? 0).toLocaleString()} IPs</span>
-          <span>{status.data?.pending_count ?? 0} pending approvals</span>
+          <span>Mode: <strong className="font-medium text-fg">{status.data?.apply_mode === "auto" ? "Auto Push" : "Manual"}</strong></span>
+          <span>Direction: <strong className="font-medium text-fg">{status.data?.direction_mode === "bidirectional" ? "Bidirectional" : "Inbound"}</strong></span>
+          <span className="text-fg-muted">Last updated: {formatDate(status.data?.last_updated)}</span>
+          <span className="tabular-nums">{(status.data?.total_entries ?? 0).toLocaleString()} IPs</span>
+          <span className="tabular-nums">{status.data?.pending_count ?? 0} pending approvals</span>
         </div>
       </Card>
 
       <Card title="Blocked by threat feeds">
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex gap-8 text-sm">
-            <div><p className="text-slate-500">Total hits</p><p className="text-2xl font-semibold">{hits.data?.total_hits ?? 0}</p></div>
-            <div><p className="text-slate-500">Unique sources</p><p className="text-2xl font-semibold">{hits.data?.unique_sources ?? 0}</p></div>
+            <div><p className="text-xs text-fg-muted">Total hits</p><p className="text-2xl font-semibold tabular-nums text-fg">{hits.data?.total_hits ?? 0}</p></div>
+            <div><p className="text-xs text-fg-muted">Unique sources</p><p className="text-2xl font-semibold tabular-nums text-fg">{hits.data?.unique_sources ?? 0}</p></div>
           </div>
           <select className={fieldClass} value={hitDays} onChange={(event) => setHitDays(Number(event.target.value))}>
             <option value={1}>24 hours</option><option value={7}>7 days</option><option value={30}>30 days</option>
@@ -208,56 +209,89 @@ export function FeedsTab() {
         {hits.data?.total_hits ? (
           <>
             <div className="mt-6 h-56">
-              <ResponsiveContainer width="100%" height="100%"><BarChart data={hits.data.daily}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="hits" fill="#2563eb" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={hits.data.daily}>
+                  <CartesianGrid stroke="var(--line)" strokeOpacity={0.7} />
+                  <XAxis dataKey="date" tick={chartAxisTick} stroke="var(--line)" />
+                  <YAxis allowDecimals={false} tick={chartAxisTick} stroke="var(--line)" />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--surface-elevated)",
+                      border: "1px solid var(--line-strong)",
+                      borderRadius: 8,
+                      color: "var(--fg)",
+                      fontSize: 12
+                    }}
+                  />
+                  <Bar dataKey="hits" fill="#006fff" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-            <div className="mt-6 overflow-x-auto"><table className="min-w-full text-left text-sm"><thead className={tableHeadClass}><tr><th className="p-2">IP</th><th>Hits</th><th>Feed</th><th>Last seen</th><th>Top port</th></tr></thead><tbody>{hits.data.top_sources.map((source) => <tr key={source.ip} className="border-t border-slate-100 dark:border-slate-800"><td className="p-2 font-mono">{source.ip}</td><td>{source.hits}</td><td>{source.feed}</td><td>{formatDate(source.last_seen)}</td><td>{source.top_dst_port ?? "-"}</td></tr>)}</tbody></table></div>
+            <div className="mt-6 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className={tableHeadClass}>
+                  <tr><th className="p-2.5">IP</th><th className="p-2.5">Hits</th><th className="p-2.5">Feed</th><th className="p-2.5">Last seen</th><th className="p-2.5">Top port</th></tr>
+                </thead>
+                <tbody>
+                  {hits.data.top_sources.map((source) => (
+                    <tr key={source.ip} className="border-t border-line hover:bg-hover">
+                      <td className="p-2.5 font-mono text-xs">{source.ip}</td>
+                      <td className="p-2.5 tabular-nums">{source.hits}</td>
+                      <td className="p-2.5">{source.feed}</td>
+                      <td className="p-2.5 tabular-nums text-fg-muted">{formatDate(source.last_seen)}</td>
+                      <td className="p-2.5 font-mono text-xs">{source.top_dst_port ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
-        ) : <p className="mt-6 text-sm text-slate-500">No threat-feed blocks in this window.</p>}
+        ) : <p className="mt-6 text-sm text-fg-muted">No threat-feed blocks in this window.</p>}
       </Card>
 
       <Card title="Pending Rule Changes">
         {actionError ? (
-          <p className="mt-3 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{actionError}</p>
+          <p className="mb-3 rounded-md border border-rose-500/30 bg-danger-bg px-3 py-2 text-sm text-danger-fg">{actionError}</p>
         ) : null}
         {pending.error ? (
-          <p className="mt-3 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+          <p className="mb-3 rounded-md border border-rose-500/30 bg-danger-bg px-3 py-2 text-sm text-danger-fg">
             {errorMessage(pending.error)}
           </p>
         ) : null}
-        <div className="mt-4 overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className={tableHeadClass}>
               <tr>
-                <th className="p-2">Action</th>
-                <th>Ruleset</th>
-                <th>Direction</th>
-                <th>Rule</th>
-                <th>Entries</th>
-                <th>Created</th>
-                <th>Status</th>
-                <th>Decision</th>
+                <th className="p-2.5">Action</th>
+                <th className="p-2.5">Ruleset</th>
+                <th className="p-2.5">Direction</th>
+                <th className="p-2.5">Rule</th>
+                <th className="p-2.5">Entries</th>
+                <th className="p-2.5">Created</th>
+                <th className="p-2.5">Status</th>
+                <th className="p-2.5">Decision</th>
               </tr>
             </thead>
             <tbody>
               {(pending.data ?? []).map((rule) => (
-                <tr key={rule.id} className="border-t border-slate-100 align-top dark:border-slate-800">
-                  <td className="p-2 uppercase">{rule.action}</td>
-                  <td className="p-2 font-mono text-xs">{rule.ruleset}</td>
-                  <td className="p-2 capitalize">{rule.direction}</td>
-                  <td className="p-2">{rule.rule_name}</td>
-                  <td className="p-2">{rule.entry_count.toLocaleString()}</td>
-                  <td className="p-2">{formatDate(rule.created_at)}</td>
-                  <td className="p-2">
+                <tr key={rule.id} className="border-t border-line align-top hover:bg-hover">
+                  <td className="p-2.5 uppercase">{rule.action}</td>
+                  <td className="p-2.5 font-mono text-xs">{rule.ruleset}</td>
+                  <td className="p-2.5 capitalize">{rule.direction}</td>
+                  <td className="p-2.5 font-medium text-fg">{rule.rule_name}</td>
+                  <td className="p-2.5 tabular-nums">{rule.entry_count.toLocaleString()}</td>
+                  <td className="p-2.5 tabular-nums text-fg-muted">{formatDate(rule.created_at)}</td>
+                  <td className="p-2.5">
                     <span className={statusClass(rule.status)}>{rule.status}</span>
                     {rule.status === "failed" && rule.error ? (
-                      <p className="mt-1 max-w-xs text-xs text-rose-700 dark:text-rose-400">{rule.error}</p>
+                      <p className="mt-1 max-w-xs text-xs text-danger-fg">{rule.error}</p>
                     ) : null}
                   </td>
-                  <td className="flex gap-2 py-2">
+                  <td className="flex gap-2 p-2.5">
                     {rule.status === "pending" ? (
                       <>
                         <Button
-                          className="inline-flex items-center gap-1 border-emerald-300 px-2 py-1 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950"
+                          className="inline-flex items-center gap-1 border-emerald-500/35 px-2 py-1 text-success-fg hover:bg-success-bg"
                           disabled={approve.isPending || reject.isPending}
                           onClick={() => approve.mutate(rule.id)}
                         >
@@ -265,7 +299,7 @@ export function FeedsTab() {
                           {approve.isPending ? "Approving…" : "Approve"}
                         </Button>
                         <Button
-                          className="inline-flex items-center gap-1 border-rose-300 px-2 py-1 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950"
+                          className="inline-flex items-center gap-1 border-rose-500/35 px-2 py-1 text-danger-fg hover:bg-danger-bg"
                           disabled={approve.isPending || reject.isPending}
                           onClick={() => reject.mutate(rule.id)}
                         >
@@ -278,8 +312,8 @@ export function FeedsTab() {
                 </tr>
               ))}
               {!pending.data?.length ? (
-                <tr className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="p-2 text-slate-500" colSpan={8}>No pending rule changes</td>
+                <tr className="border-t border-line">
+                  <td className="p-3 text-fg-muted" colSpan={8}>No pending rule changes</td>
                 </tr>
               ) : null}
             </tbody>
@@ -304,32 +338,32 @@ export function FeedsTab() {
             <tbody>
               {(feeds.data ?? []).map((feed) => (
                 <Fragment key={feed.id}>
-                  <tr className="border-t border-slate-100 align-top dark:border-slate-800">
-                    <td className="p-2 font-medium">
+                  <tr className="border-t border-line align-top hover:bg-hover">
+                    <td className="p-2.5 font-medium text-fg">
                       {feed.name}
                       {feed.source_type === "misp" ? (
-                        <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-800 dark:bg-violet-900 dark:text-violet-200">
+                        <span className="ml-2 rounded bg-brand-soft px-1.5 py-0.5 text-xs font-medium text-brand-ink">
                           MISP
                         </span>
                       ) : null}
                     </td>
-                    <td className="max-w-sm truncate font-mono text-xs">{feed.url}</td>
-                    <td>
+                    <td className="max-w-sm truncate p-2.5 font-mono text-xs text-fg-muted">{feed.url}</td>
+                    <td className="p-2.5">
                       <input
                         type="checkbox"
                         checked={feed.enabled}
                         onChange={() => updateFeed.mutate({ id: feed.id, enabled: !feed.enabled })}
                       />
                     </td>
-                    <td>{formatDate(feed.last_polled_at)}</td>
-                    <td>{feed.last_entry_count.toLocaleString()}</td>
-                    <td>{feed.last_error ? <span className="text-rose-700">{feed.last_error}</span> : "OK"}</td>
-                    <td>
+                    <td className="p-2.5 tabular-nums text-fg-muted">{formatDate(feed.last_polled_at)}</td>
+                    <td className="p-2.5 tabular-nums">{feed.last_entry_count.toLocaleString()}</td>
+                    <td className="p-2.5">{feed.last_error ? <span className="text-danger-fg">{feed.last_error}</span> : <span className="text-success-fg">OK</span>}</td>
+                    <td className="p-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         {feed.source_type === "misp" ? (
                           <Button
                             variant="quiet"
-                            className="px-2 py-1 text-xs text-slate-600 dark:text-slate-400"
+                            className="px-2 py-1 text-xs"
                             onClick={() => openCredentialEdit(feed)}
                           >
                             Edit credentials
@@ -337,7 +371,7 @@ export function FeedsTab() {
                         ) : null}
                         <Button
                           variant="quiet"
-                          className="p-1 text-slate-600 dark:text-slate-400"
+                          className="p-1"
                           title="Remove feed"
                           onClick={() => removeFeed.mutate(feed.id)}
                         >
@@ -347,7 +381,7 @@ export function FeedsTab() {
                     </td>
                   </tr>
                   {editingFeedId === feed.id ? (
-                    <tr className="border-t border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40">
+                    <tr className="border-t border-line bg-surface-elevated">
                       <td className="p-3" colSpan={7}>
                         <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_auto_auto_auto]">
                           <input
@@ -357,7 +391,7 @@ export function FeedsTab() {
                             value={editApiKey}
                             onChange={(event) => setEditApiKey(event.target.value)}
                           />
-                          <label className="flex items-center justify-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:text-slate-300">
+                          <label className="flex items-center justify-center gap-2 rounded-md border border-line bg-input px-3 py-2 text-sm text-fg">
                             <input
                               type="checkbox"
                               checked={editVerifySsl}
@@ -377,7 +411,7 @@ export function FeedsTab() {
                           </Button>
                         </div>
                         {credentialError ? (
-                          <p className="mt-3 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                          <p className="mt-3 rounded-md border border-rose-500/30 bg-danger-bg px-3 py-2 text-sm text-danger-fg">
                             {credentialError}
                           </p>
                         ) : null}
@@ -390,15 +424,15 @@ export function FeedsTab() {
           </table>
         </div>
         <div className="mt-4 space-y-3">
-          <div className="inline-flex rounded-md border border-slate-300 p-1 dark:border-slate-700">
+          <div className="inline-flex rounded-md border border-line bg-surface-elevated p-1">
             {(["url", "misp"] as const).map((sourceType) => (
               <Button
                 key={sourceType}
                 variant="quiet"
                 className={`px-3 py-1.5 ${
                   newSourceType === sourceType
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300"
-                    : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "bg-brand-soft text-brand-ink"
+                    : "text-fg-muted hover:bg-hover hover:text-fg"
                 }`}
                 onClick={() => setNewSourceType(sourceType)}
               >
@@ -467,7 +501,7 @@ export function FeedsTab() {
                 value={newApiKey}
                 onChange={(event) => setNewApiKey(event.target.value)}
               />
-              <label className="flex items-center justify-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:text-slate-300">
+              <label className="flex items-center justify-center gap-2 rounded-md border border-line bg-input px-3 py-2 text-sm text-fg">
                 <input
                   type="checkbox"
                   checked={newMispVerifySsl}
@@ -510,10 +544,10 @@ export function FeedsTab() {
             </thead>
             <tbody>
               {(entries.data?.items ?? []).map((entry) => (
-                <tr key={entry.id} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="p-2 font-mono text-xs">{entry.cidr}</td>
-                  <td>{entry.feed_source_name}</td>
-                  <td>{formatDate(entry.added_at)}</td>
+                <tr key={entry.id} className="border-t border-line hover:bg-hover">
+                  <td className="p-2.5 font-mono text-xs">{entry.cidr}</td>
+                  <td className="p-2.5">{entry.feed_source_name}</td>
+                  <td className="p-2.5 tabular-nums text-fg-muted">{formatDate(entry.added_at)}</td>
                 </tr>
               ))}
             </tbody>
@@ -533,8 +567,8 @@ function errorMessage(err: unknown) {
 }
 
 function statusClass(status: string) {
-  if (status === "applied") return "text-xs font-medium text-emerald-700";
-  if (status === "failed") return "text-xs font-medium text-rose-700";
-  if (status === "rejected") return "text-xs font-medium text-slate-400";
-  return "text-xs font-medium text-slate-600";
+  if (status === "applied") return "text-xs font-medium text-success-fg";
+  if (status === "failed") return "text-xs font-medium text-danger-fg";
+  if (status === "rejected") return "text-xs font-medium text-fg-subtle";
+  return "text-xs font-medium text-fg-muted";
 }

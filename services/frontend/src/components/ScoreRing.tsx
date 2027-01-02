@@ -14,21 +14,21 @@ function toneClass(score: number) {
 export function ScoreRing({ score }: Props) {
   const clamped = score === null ? 0 : Math.min(100, Math.max(0, score));
   return (
-    <div className="relative h-32 w-32 shrink-0">
+    <div className="relative h-28 w-28 shrink-0">
       <svg
         viewBox="0 0 120 120"
         role="img"
         aria-label={score === null ? "Security score unavailable" : `Security score ${clamped} out of 100`}
         className="h-full w-full -rotate-90"
       >
-        <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="10" className="stroke-hover" />
+        <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="8" className="stroke-hover" />
         {score === null ? null : (
           <circle
             cx="60"
             cy="60"
             r={RADIUS}
             fill="none"
-            strokeWidth="10"
+            strokeWidth="8"
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             strokeDashoffset={CIRCUMFERENCE * (1 - clamped / 100)}
@@ -38,7 +38,7 @@ export function ScoreRing({ score }: Props) {
       </svg>
       <span
         aria-hidden
-        className="absolute inset-0 flex items-center justify-center text-3xl font-semibold tabular-nums text-fg"
+        className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tabular-nums text-fg"
       >
         {score === null ? "–" : clamped}
       </span>

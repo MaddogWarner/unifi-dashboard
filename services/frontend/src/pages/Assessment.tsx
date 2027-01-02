@@ -15,7 +15,7 @@ type Check = AssessmentReport["checks"][number];
 const statusOrder = { fail: 0, warn: 1, pass: 2 };
 const statusIcon = { pass: CheckCircle2, warn: CircleAlert, fail: CircleX };
 const statusColour = { pass: "text-success-fg", warn: "text-warning-fg", fail: "text-danger-fg" };
-const axisTick = { fill: "var(--fg-muted)", fontSize: 12 };
+const axisTick = { fill: "var(--fg-muted)", fontSize: 11 };
 
 function evidenceLabel(type: string) {
   return type
@@ -35,27 +35,27 @@ function CheckCard({ check }: { check: Check }) {
           <p className="mt-1 text-sm text-fg">{check.detail}</p>
           <p className="mt-2 text-sm text-fg-muted">{check.recommendation}</p>
           {(check.evidence?.length ?? 0) > 0 ? (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto rounded-md border border-line">
               <table className="min-w-full text-left text-xs">
-                <thead className="bg-surface-muted uppercase tracking-wide text-fg-muted">
+                <thead className="bg-surface-elevated text-[11px] uppercase tracking-wider text-fg-muted">
                   <tr>
                     <th className="p-2">Evidence</th>
-                    <th>Host</th>
-                    <th>Port</th>
-                    <th>Service</th>
-                    <th>Source</th>
-                    <th>Observed</th>
+                    <th className="p-2">Host</th>
+                    <th className="p-2">Port</th>
+                    <th className="p-2">Service</th>
+                    <th className="p-2">Source</th>
+                    <th className="p-2">Observed</th>
                   </tr>
                 </thead>
                 <tbody>
                   {check.evidence?.map((item, index) => (
-                    <tr key={`${check.check_id}-${index}`} className="border-t border-line">
+                    <tr key={`${check.check_id}-${index}`} className="border-t border-line hover:bg-hover">
                       <td className="p-2 font-medium text-fg">{evidenceLabel(item.type)}</td>
-                      <td className="font-mono">{item.target_ip ?? "-"}</td>
-                      <td>{item.port ? `${item.port}/${item.protocol ?? "tcp"}` : "-"}</td>
-                      <td>{item.service ?? item.reason ?? "-"}</td>
-                      <td>{item.matched_name ?? item.source ?? "-"}</td>
-                      <td>{item.observed_at ? new Date(item.observed_at).toLocaleString() : "-"}</td>
+                      <td className="p-2 font-mono">{item.target_ip ?? "-"}</td>
+                      <td className="p-2 tabular-nums">{item.port ? `${item.port}/${item.protocol ?? "tcp"}` : "-"}</td>
+                      <td className="p-2">{item.service ?? item.reason ?? "-"}</td>
+                      <td className="p-2">{item.matched_name ?? item.source ?? "-"}</td>
+                      <td className="p-2 tabular-nums text-fg-muted">{item.observed_at ? new Date(item.observed_at).toLocaleString() : "-"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -98,7 +98,7 @@ export function Assessment() {
         action={
           <select
             aria-label="History range"
-            className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg"
+            className="rounded-md border border-line bg-input px-3 py-1.5 text-sm text-fg focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
             value={historyDays}
             onChange={(event) => setHistoryDays(Number(event.target.value))}
           >
@@ -112,7 +112,13 @@ export function Assessment() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={history.data}>
-                <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" />
+                <defs>
+                  <linearGradient id="unifiScoreFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#006fff" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#006fff" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="var(--line)" strokeOpacity={0.7} />
                 <XAxis
                   dataKey="created_at"
                   tick={axisTick}
@@ -122,10 +128,12 @@ export function Assessment() {
                 <YAxis domain={[0, 100]} tick={axisTick} stroke="var(--line)" />
                 <Tooltip
                   contentStyle={{
-                    background: "var(--surface)",
-                    border: "1px solid var(--line)",
+                    background: "var(--surface-elevated)",
+                    border: "1px solid var(--line-strong)",
                     borderRadius: 8,
-                    color: "var(--fg)"
+                    color: "var(--fg)",
+                    fontSize: 12,
+                    boxShadow: "0 12px 28px rgba(0, 0, 0, 0.28)"
                   }}
                   labelFormatter={(value) => new Date(String(value)).toLocaleString()}
                   formatter={(value, name, item) =>
@@ -137,7 +145,13 @@ export function Assessment() {
                       : [value, name]
                   }
                 />
-                <Area dataKey="score" stroke="var(--brand-ink)" fill="var(--brand-ink)" fillOpacity={0.15} />
+                <Area
+                  type="monotone"
+                  dataKey="score"
+                  stroke="#006fff"
+                  strokeWidth={2}
+                  fill="url(#unifiScoreFill)"
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -149,8 +163,8 @@ export function Assessment() {
         <CheckCard key={check.check_id} check={check} />
       ))}
       {passing.length > 0 ? (
-        <details className="group rounded-lg border border-line bg-surface shadow-sm">
-          <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+        <details className="group rounded-lg border border-line bg-surface">
+          <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-fg hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
             {passing.length} passing {passing.length === 1 ? "check" : "checks"}
           </summary>
           <div className="space-y-4 p-4 pt-0">

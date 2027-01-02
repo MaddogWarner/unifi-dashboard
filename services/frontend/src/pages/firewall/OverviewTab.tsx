@@ -62,7 +62,7 @@ export function OverviewTab({ onMatrixSelect }: Props) {
   return (
     <div className="space-y-6">
       {(policies.error || rules.error) && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
+        <div className="rounded-md border border-rose-500/30 bg-danger-bg p-4 text-sm text-danger-fg">
           {policies.error ? `Policy sync view failed: ${policies.error.message}` : null}
           {rules.error ? ` Legacy rules view failed: ${rules.error.message}` : null}
         </div>
@@ -95,7 +95,7 @@ export function OverviewTab({ onMatrixSelect }: Props) {
         )}
       </div>
       {!hasPolicies && hasRules && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           UniFi has not returned v2 zone policies, so this table is showing legacy firewall rules.
         </p>
       )}
@@ -106,12 +106,12 @@ export function OverviewTab({ onMatrixSelect }: Props) {
           onSelect={onMatrixSelect}
           emptyMessage={matrixEmptyMessage}
         />
-        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600 dark:text-slate-400">
-          <LegendChip className="bg-emerald-300" label="Allow" />
-          <LegendChip className="bg-rose-300" label="Block" />
-          <LegendChip className="bg-amber-300" label="Reject" />
-          <LegendChip className="bg-violet-300" label="Mixed" />
-          <LegendChip className="bg-slate-300" label="None" />
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-fg-muted">
+          <LegendChip className="bg-emerald-500/60" label="Allow" />
+          <LegendChip className="bg-rose-500/60" label="Block" />
+          <LegendChip className="bg-amber-500/60" label="Reject" />
+          <LegendChip className="bg-brand-500/60" label="Mixed" />
+          <LegendChip className="bg-line-strong" label="None" />
         </div>
       </div>
     </div>

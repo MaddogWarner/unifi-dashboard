@@ -7,62 +7,87 @@
   --color-brand-50: #eff6ff;
   --color-brand-100: #dbeafe;
   --color-brand-200: #bfdbfe;
-  --color-brand-300: #93c5fd;
-  --color-brand-400: #609ffa;
-  --color-brand-500: #3186f7;
+  --color-brand-300: #8ec0ff;
+  --color-brand-400: #4d9bff;
+  --color-brand-500: #1a7fff;
   --color-brand-600: #006fff;
-  --color-brand-700: #0059d6;
+  --color-brand-700: #005ad6;
   --color-brand-800: #0047ab;
-  --color-brand-900: #003c8f;
-  --color-brand-950: #002a66;
+  --color-brand-900: #003888;
+  --color-brand-950: #002357;
 }
 
-/* Semantic tokens: one definition per theme, so components never pair light/dark classes. */
+/* UniFi OS semantic tokens: neutral architectural light & carbon dark palettes. */
 :root {
+  color-scheme: light;
+  --chrome: #ffffff;
   --surface: #ffffff;
-  --surface-muted: #f7f9fb;
-  --hover: #f1f5f9;
-  --line: #e2e8f0;
-  --fg: #0f172a;
-  --fg-muted: #475569;
-  --brand-soft: #eff6ff;
-  --brand-ink: #0059d6;
-  --success-bg: #ecfdf5;
-  --success-fg: #047857;
-  --warning-bg: #fffbeb;
+  --surface-elevated: #f9fafb;
+  --surface-muted: #f4f5f7;
+  --input: #ffffff;
+  --hover: #eef0f4;
+  --line: #e2e5ea;
+  --line-strong: #cdd2da;
+  --fg: #181a1f;
+  --fg-muted: #646975;
+  --fg-subtle: #8b919e;
+  --brand-soft: rgba(0, 111, 255, 0.1);
+  --brand-ink: #006fff;
+  --success-bg: rgba(22, 163, 74, 0.11);
+  --success-fg: #15803d;
+  --warning-bg: rgba(217, 119, 6, 0.12);
   --warning-fg: #b45309;
-  --danger-bg: #fff1f2;
+  --danger-bg: rgba(225, 29, 72, 0.1);
   --danger-fg: #be123c;
+  --scrollbar-track: #f4f5f7;
+  --scrollbar-thumb: #c4c9d2;
   color: var(--fg);
   background: var(--surface-muted);
+  accent-color: #006fff;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   font-family:
     "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .dark {
-  --surface: #0f172a;
-  --surface-muted: #020617;
-  --hover: #1e293b;
-  --line: #1e293b;
-  --fg: #f8fafc;
-  --fg-muted: #94a3b8;
-  --brand-soft: #002a66;
-  --brand-ink: #93c5fd;
-  --success-bg: #022c22;
-  --success-fg: #6ee7b7;
-  --warning-bg: #451a03;
-  --warning-fg: #fcd34d;
-  --danger-bg: #4c0519;
-  --danger-fg: #fda4af;
+  color-scheme: dark;
+  --chrome: #18191d;
+  --surface: #1e2025;
+  --surface-elevated: #252830;
+  --surface-muted: #121316;
+  --input: #16181c;
+  --hover: #282b33;
+  --line: #2c2f37;
+  --line-strong: #3b3f4a;
+  --fg: #f0f1f4;
+  --fg-muted: #8e939e;
+  --fg-subtle: #646975;
+  --brand-soft: rgba(0, 111, 255, 0.18);
+  --brand-ink: #4d9bff;
+  --success-bg: rgba(34, 197, 94, 0.14);
+  --success-fg: #4ade80;
+  --warning-bg: rgba(234, 179, 8, 0.14);
+  --warning-fg: #facc15;
+  --danger-bg: rgba(244, 63, 94, 0.15);
+  --danger-fg: #fb7185;
+  --scrollbar-track: #121316;
+  --scrollbar-thumb: #353944;
 }
 
 @theme inline {
+  --color-chrome: var(--chrome);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
   --color-surface-muted: var(--surface-muted);
+  --color-input: var(--input);
   --color-hover: var(--hover);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
   --color-brand-soft: var(--brand-soft);
   --color-brand-ink: var(--brand-ink);
   --color-success-bg: var(--success-bg);
@@ -73,8 +98,26 @@
   --color-danger-fg: var(--danger-fg);
 }
 
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
 body {
   margin: 0;
+  background-color: var(--surface-muted);
+  color: var(--fg);
 }
 
 button,

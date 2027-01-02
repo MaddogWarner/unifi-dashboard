@@ -22,11 +22,11 @@ import {
 import { PageHeader } from "../components/PageHeader";
 
 const fieldClass =
-  "rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
+  "rounded-md border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
 const compactFieldClass =
-  "w-full max-w-sm rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const labelClass = "text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
-const tableHeadClass = "bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400";
+  "w-full max-w-sm rounded-md border border-line bg-input px-3 py-1.5 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
+const labelClass = "text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
+const tableHeadClass = "bg-surface-elevated text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
 
 const RULESET_TO_DEST_ZONE: Record<string, string[]> = {
   WAN_IN: ["Internal", "LAN"],
@@ -253,8 +253,8 @@ export function Settings() {
       />
 
       <Card title="UniFi Connection">
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Host URL
             <input
               className={`${fieldClass} font-mono`}
@@ -263,7 +263,7 @@ export function Settings() {
               onChange={(event) => setValue("unifi.host", event.target.value)}
             />
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             API Key
             <div className="flex gap-2">
               <input
@@ -275,7 +275,7 @@ export function Settings() {
               />
               <Button
                 type="button"
-                className="px-2 text-slate-500"
+                className="px-2.5 text-fg-muted"
                 onClick={() => setShowKey((prev) => !prev)}
                 title={showKey ? "Hide key" : "Show key"}
               >
@@ -283,7 +283,7 @@ export function Settings() {
               </Button>
             </div>
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Site
             <input
               className={`${fieldClass} font-mono`}
@@ -292,7 +292,7 @@ export function Settings() {
               onChange={(event) => setValue("unifi.site", event.target.value)}
             />
           </label>
-          <label className="flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-300 md:pt-6">
+          <label className="flex items-center gap-3 text-sm font-medium text-fg md:pt-6">
             <input
               type="checkbox"
               checked={draft["unifi.verify_ssl"] === "true"}
@@ -301,20 +301,20 @@ export function Settings() {
             Verify SSL certificate
           </label>
         </div>
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-xs text-fg-muted">
           API key is stored in the application database. Changes take effect on the next poll cycle.
         </p>
       </Card>
 
       <Card title="Data Retention">
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
           {[
             ["retention.firewall_logs_days", "Firewall logs"],
             ["retention.threat_events_days", "Threat events"],
             ["retention.scan_results_days", "Scan results"],
             ["retention.assessment_runs_days", "Assessment runs"]
           ].map(([key, label]) => (
-            <label key={key} className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label key={key} className="grid gap-1 text-sm font-medium text-fg">
               {label} (days)
               <input
                 className={fieldClass}
@@ -325,15 +325,15 @@ export function Settings() {
                 value={draft[key]}
                 onChange={(event) => setValue(key, event.target.value)}
               />
-              <span className="text-xs font-normal text-slate-400">0 keeps records forever</span>
+              <span className="text-xs font-normal text-fg-muted">0 keeps records forever</span>
             </label>
           ))}
         </div>
       </Card>
 
       <Card title="Proxy">
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="flex items-center gap-3 text-sm font-medium text-fg">
             <input
               type="checkbox"
               checked={draft["http_proxy.enabled"] === "true"}
@@ -341,7 +341,7 @@ export function Settings() {
             />
             Enable HTTP proxy
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Proxy URL
             <input
               className={`${fieldClass} font-mono`}
@@ -365,8 +365,8 @@ export function Settings() {
           </Button>
         }
       >
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="flex items-center gap-3 text-sm font-medium text-fg">
             <input
               type="checkbox"
               checked={draft["cve_monitoring.enabled"] === "true"}
@@ -374,7 +374,7 @@ export function Settings() {
             />
             Enable CVE monitoring
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Poll interval
             <select
               className={fieldClass}
@@ -401,8 +401,8 @@ export function Settings() {
           </Button>
         }
       >
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="flex items-center gap-3 text-sm font-medium text-fg">
             <input
               type="checkbox"
               checked={draft["threat_feed.enabled"] === "true"}
@@ -410,7 +410,7 @@ export function Settings() {
             />
             Enable threat feed
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Poll interval
             <select
               className={fieldClass}
@@ -425,8 +425,8 @@ export function Settings() {
           </label>
         </div>
         <div className="mt-4">
-          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Apply mode</span>
-          <div className="mt-2 inline-flex rounded-md border border-slate-300 p-1 dark:border-slate-700">
+          <span className="text-sm font-medium text-fg">Apply mode</span>
+          <div className="mt-2 inline-flex rounded-md border border-line bg-surface-elevated p-1">
             {[
               ["preview", "Manual"],
               ["auto", "Auto Push"]
@@ -435,7 +435,7 @@ export function Settings() {
                 key={value}
                 variant="quiet"
                 className={`px-3 py-1.5 ${
-                  draft["threat_feed.apply_mode"] === value ? "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300" : "text-slate-700 dark:text-slate-300"
+                  draft["threat_feed.apply_mode"] === value ? "bg-brand-soft text-brand-ink" : "text-fg-muted"
                 }`}
                 onClick={() => setValue("threat_feed.apply_mode", value)}
               >
@@ -445,8 +445,8 @@ export function Settings() {
           </div>
         </div>
         <div className="mt-4">
-          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Direction</span>
-          <div className="mt-2 inline-flex rounded-md border border-slate-300 p-1 dark:border-slate-700">
+          <span className="text-sm font-medium text-fg">Direction</span>
+          <div className="mt-2 inline-flex rounded-md border border-line bg-surface-elevated p-1">
             {[
               ["inbound", "Inbound"],
               ["bidirectional", "Bidirectional"]
@@ -455,7 +455,7 @@ export function Settings() {
                 key={value}
                 variant="quiet"
                 className={`px-3 py-1.5 ${
-                  draft["threat_feed.direction_mode"] === value ? "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300" : "text-slate-700 dark:text-slate-300"
+                  draft["threat_feed.direction_mode"] === value ? "bg-brand-soft text-brand-ink" : "text-fg-muted"
                 }`}
                 onClick={() => setValue("threat_feed.direction_mode", value)}
               >
@@ -465,25 +465,25 @@ export function Settings() {
           </div>
         </div>
         <fieldset className="mt-4">
-          <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          <legend className="text-sm font-medium text-fg">
             Target zones
             {zonesQuery.isSuccess && zonesQuery.data.length > 0 && (
-              <span className="ml-2 text-xs font-normal text-slate-400">(from UniFi)</span>
+              <span className="ml-2 text-xs font-normal text-fg-muted">(from UniFi)</span>
             )}
           </legend>
           {zonesQuery.isLoading ? (
-            <p className="mt-2 text-xs text-slate-400">Loading zones…</p>
+            <p className="mt-2 text-xs text-fg-muted">Loading zones…</p>
           ) : zonesQuery.isSuccess && zonesQuery.data.length > 0 ? (
             <div className="mt-2 grid gap-2 md:grid-cols-3">
               {zonesQuery.data.map((zone) => (
-                <label key={zone.name} className="flex items-center gap-3 rounded border border-slate-200 p-3 text-sm dark:border-slate-700">
+                <label key={zone.name} className="flex items-center gap-3 rounded-md border border-line bg-surface-elevated p-3 text-sm text-fg">
                   <input type="checkbox" checked={zones.includes(zone.name)} onChange={() => toggleZone(zone.name)} />
                   <span>{zone.name}</span>
                 </label>
               ))}
             </div>
           ) : (
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-fg-muted">
               Zone list unavailable — check UniFi connection settings and ensure the device is reachable.
             </p>
           )}
@@ -502,8 +502,8 @@ export function Settings() {
           </Button>
         }
       >
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="flex items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="flex items-center gap-3 text-sm font-medium text-fg">
             <input
               type="checkbox"
               checked={draft["notifications.enabled"] === "true"}
@@ -511,7 +511,7 @@ export function Settings() {
             />
             Enable notifications
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             Severity threshold
             <select
               className={fieldClass}
@@ -522,7 +522,7 @@ export function Settings() {
               <option value="warning">Critical + warning</option>
             </select>
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             ntfy topic URL
             <input
               className={`${fieldClass} font-mono`}
@@ -531,7 +531,7 @@ export function Settings() {
               placeholder="https://ntfy.sh/my-topic"
             />
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="grid gap-1 text-sm font-medium text-fg">
             ntfy access token
             <input
               className={`${fieldClass} font-mono`}
@@ -541,7 +541,7 @@ export function Settings() {
               placeholder="Optional access token"
             />
           </label>
-          <label className="grid gap-1 text-sm font-medium text-slate-700 dark:text-slate-300 md:col-span-2">
+          <label className="grid gap-1 text-sm font-medium text-fg md:col-span-2">
             Webhook URL
             <input
               className={`${fieldClass} font-mono`}
@@ -552,11 +552,11 @@ export function Settings() {
           </label>
         </div>
         {notificationError ? (
-          <p className="mt-3 text-xs text-rose-600 dark:text-rose-400">{notificationError}</p>
+          <p className="mt-3 text-xs text-danger-fg">{notificationError}</p>
         ) : null}
       </Card>
       <Card title="Appearance">
-        <div className="flex gap-2">
+        <div className="inline-flex rounded-md border border-line bg-surface-elevated p-1">
           {(["light", "dark"] as const).map((nextTheme) => (
             <Button
               key={nextTheme}
@@ -564,10 +564,10 @@ export function Settings() {
               onClick={() => themeMutation.mutate(nextTheme)}
               disabled={theme === nextTheme || themeMutation.isPending}
               variant="quiet"
-              className={`px-4 py-2 ${
+              className={`px-4 py-1.5 ${
                 theme === nextTheme
-                  ? "bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300"
-                  : "border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+                  ? "bg-brand-soft text-brand-ink disabled:opacity-100"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               {nextTheme === "light" ? "Light" : "Dark"}
@@ -576,7 +576,7 @@ export function Settings() {
         </div>
       </Card>
       <Card title="Change Password">
-        <form onSubmit={handleChangePw} className="mt-4 space-y-3">
+        <form onSubmit={handleChangePw} className="space-y-3">
           <div>
             <label className={`mb-1 block ${labelClass}`}>Current password</label>
             <input
@@ -589,7 +589,7 @@ export function Settings() {
           </div>
           <div>
             <label className={`mb-1 block ${labelClass}`}>
-              New password <span className="text-slate-400">(min 12 characters)</span>
+              New password <span className="font-normal text-fg-subtle">(min 12 characters)</span>
             </label>
             <input
               type="password"
@@ -609,7 +609,7 @@ export function Settings() {
               className={compactFieldClass}
             />
           </div>
-          {cpError ? <p className="text-xs text-rose-600 dark:text-rose-400">{cpError}</p> : null}
+          {cpError ? <p className="text-xs text-danger-fg">{cpError}</p> : null}
           <Button
             type="submit"
             disabled={changePw.isPending}
@@ -622,23 +622,23 @@ export function Settings() {
       </Card>
       {isSuperuser ? (
         <Card title="User Management">
-          <div className="mt-4 mb-6 overflow-x-auto">
+          <div className="mb-6 overflow-x-auto">
             <table className="w-full text-sm">
               <thead className={tableHeadClass}>
                 <tr className="text-left">
-                  <th className="p-2 pr-4">Email</th>
-                  <th className="p-2 pr-4">Role</th>
-                  <th className="p-2">Actions</th>
+                  <th className="p-2.5 pr-4">Email</th>
+                  <th className="p-2.5 pr-4">Role</th>
+                  <th className="p-2.5">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {(usersQuery.data ?? []).map((user) => (
-                  <tr key={user.id} className="border-b border-slate-100 dark:border-slate-800">
-                    <td className="py-2 pr-4 text-slate-700 dark:text-slate-300">{user.email}</td>
-                    <td className="py-2 pr-4 text-slate-500 dark:text-slate-400">
+                  <tr key={user.id} className="border-t border-line hover:bg-hover">
+                    <td className="p-2.5 pr-4 text-fg">{user.email}</td>
+                    <td className="p-2.5 pr-4 text-fg-muted">
                       {user.is_superuser ? "Admin" : "User"}
                     </td>
-                    <td className="py-2">
+                    <td className="p-2.5">
                       <Button
                         type="button"
                         disabled={user.id === meQuery.data?.id || deleteUserMut.isPending}
@@ -647,7 +647,7 @@ export function Settings() {
                             deleteUserMut.mutate(user.id);
                           }
                         }}
-                        className="border-rose-300 px-2 py-1 text-xs text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950"
+                        className="border-rose-500/35 px-2 py-1 text-xs text-danger-fg hover:bg-danger-bg disabled:opacity-40"
                       >
                         Delete
                       </Button>
@@ -656,10 +656,10 @@ export function Settings() {
                 ))}
               </tbody>
             </table>
-            {usersQuery.isLoading ? <p className="mt-2 text-xs text-slate-400">Loading...</p> : null}
+            {usersQuery.isLoading ? <p className="mt-2 text-xs text-fg-muted">Loading...</p> : null}
           </div>
 
-          <h3 className="mb-3 text-xs font-semibold text-slate-600 dark:text-slate-400">Add user</h3>
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-fg-muted">Add user</h3>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -680,7 +680,7 @@ export function Settings() {
             </div>
             <div>
               <label className={`mb-1 block ${labelClass}`}>
-                Password <span className="text-slate-400">(min 12 characters)</span>
+                Password <span className="font-normal text-fg-subtle">(min 12 characters)</span>
               </label>
               <input
                 type="password"
@@ -690,7 +690,7 @@ export function Settings() {
                 className={compactFieldClass}
               />
             </div>
-            {nuError ? <p className="text-xs text-rose-600 dark:text-rose-400">{nuError}</p> : null}
+            {nuError ? <p className="text-xs text-danger-fg">{nuError}</p> : null}
             <Button
               type="submit"
               disabled={createUserMut.isPending}
@@ -702,8 +702,8 @@ export function Settings() {
           </form>
         </Card>
       ) : null}
-      {save.error ? <p className="text-sm text-rose-700 dark:text-rose-400">{String(save.error)}</p> : null}
-      {refreshError ? <p className="text-sm text-rose-700 dark:text-rose-400">{refreshError}</p> : null}
+      {save.error ? <p className="text-sm text-danger-fg">{String(save.error)}</p> : null}
+      {refreshError ? <p className="text-sm text-danger-fg">{refreshError}</p> : null}
     </div>
   );
 }

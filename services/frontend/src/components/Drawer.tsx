@@ -47,23 +47,23 @@ export function Drawer({ open, title, onClose, children }: Props) {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" onKeyDown={handleKeyDown}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative flex h-full w-full flex-col overflow-y-auto border-l border-line bg-surface shadow-xl sm:max-w-lg"
+        className="relative flex h-full w-full flex-col overflow-y-auto border-l border-line bg-surface shadow-2xl sm:max-w-lg"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line p-4">
-          <h2 className="text-base font-semibold text-fg">{title}</h2>
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-chrome px-4 py-3.5">
+          <h2 className="text-sm font-semibold tracking-tight text-fg">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="rounded p-1 text-fg-muted hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="rounded-md p-1 text-fg-muted transition-colors hover:bg-hover hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
-            <X aria-hidden className="h-5 w-5" />
+            <X aria-hidden className="h-4 w-4" />
           </button>
         </div>
         <div className="p-4">{children}</div>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Footer } from "./components/Footer";
-import { NavBar } from "./components/NavBar";
+import { NavBar, SideRail } from "./components/NavBar";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
 import { getAssessment, getDriftSnapshots, getSetupStatus } from "./lib/api";
@@ -59,26 +59,31 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-muted">
+    <div className="flex min-h-screen flex-col bg-surface-muted text-fg">
       <NavBar alert={alert} />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
-        <Routes>
-          <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/firewall" element={<ProtectedRoute><Firewall /></ProtectedRoute>} />
-          <Route path="/threats" element={<ProtectedRoute><Threats /></ProtectedRoute>} />
-          <Route path="/cve" element={<Navigate to="/threats?tab=cve" replace />} />
-          <Route path="/threatfeeds" element={<Navigate to="/threats?tab=feeds" replace />} />
-          <Route path="/vlans" element={<Navigate to="/firewall?tab=networks" replace />} />
-          <Route
-            path="/assessment"
-            element={<ProtectedRoute><Assessment /></ProtectedRoute>}
-          />
-          <Route path="/scanner" element={<ProtectedRoute><Scanner /></ProtectedRoute>} />
-          <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-      <Footer />
+      <div className="flex min-h-0 flex-1">
+        <SideRail />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+            <Routes>
+              <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/firewall" element={<ProtectedRoute><Firewall /></ProtectedRoute>} />
+              <Route path="/threats" element={<ProtectedRoute><Threats /></ProtectedRoute>} />
+              <Route path="/cve" element={<Navigate to="/threats?tab=cve" replace />} />
+              <Route path="/threatfeeds" element={<Navigate to="/threats?tab=feeds" replace />} />
+              <Route path="/vlans" element={<Navigate to="/firewall?tab=networks" replace />} />
+              <Route
+                path="/assessment"
+                element={<ProtectedRoute><Assessment /></ProtectedRoute>}
+              />
+              <Route path="/scanner" element={<ProtectedRoute><Scanner /></ProtectedRoute>} />
+              <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+          <Footer />
+        </div>
+      </div>
     </div>
   );
 }

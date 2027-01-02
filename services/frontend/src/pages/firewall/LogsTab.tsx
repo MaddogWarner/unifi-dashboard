@@ -19,8 +19,8 @@ import { activeFilters, fromTimestamp, useLogFilters } from "./logFilters";
 
 const pageSize = 50;
 const fieldClass =
-  "mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
-const labelClass = "text-xs font-medium uppercase tracking-wide text-fg-muted";
+  "mt-1 w-full rounded-md border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
+const labelClass = "text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
 
 type Draft = Pick<LogFilters, "src_ip" | "dst_ip" | "rule_name" | "action" | "range">;
 
@@ -156,14 +156,14 @@ export function LogsTab() {
           <>
             <div className="hidden overflow-x-auto md:block">
               <table className="min-w-full text-left text-sm">
-                <thead className="bg-surface-muted text-xs uppercase tracking-wide text-fg-muted">
+                <thead className="bg-surface-elevated text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                   <tr>
-                    <th className="px-2 py-2">Time</th>
-                    <th className="px-2 py-2">Rule</th>
-                    <th className="px-2 py-2">Action</th>
-                    <th className="px-2 py-2">Source</th>
-                    <th className="px-2 py-2">Destination</th>
-                    <th className="px-2 py-2">Protocol</th>
+                    <th className="px-2.5 py-2">Time</th>
+                    <th className="px-2.5 py-2">Rule</th>
+                    <th className="px-2.5 py-2">Action</th>
+                    <th className="px-2.5 py-2">Source</th>
+                    <th className="px-2.5 py-2">Destination</th>
+                    <th className="px-2.5 py-2">Protocol</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -8,8 +8,8 @@ import type { ScanResult } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 
 const fieldClass =
-  "rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const tableHeadClass = "bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400";
+  "rounded-md border border-line bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
+const tableHeadClass = "bg-surface-elevated text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
 
 type ScanPort = {
   port: number;
@@ -87,7 +87,7 @@ function ScanResultView({
 
   if (scan.status !== "done" && scan.status !== "error") {
     return (
-      <p className="text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-sm text-fg-muted">
         Scanning scan #{requestedScanId ?? scan.id} for target {scan.target_ip}...
       </p>
     );
@@ -121,41 +121,41 @@ function ScanResultView({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-700 dark:text-slate-300">
+      <p className="text-sm text-fg">
         Host <span className="font-mono">{parsed.host}</span> -{" "}
         <span className="tabular-nums">{parsed.ports.length}</span> ports scanned,{" "}
         <span className="tabular-nums">{openCount}</span> open
       </p>
       {parsed.ports.length ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-md border border-line">
           <table className="min-w-full text-left text-sm">
             <thead className={tableHeadClass}>
               <tr>
-                <th className="p-2">Port</th>
-                <th>Protocol</th>
-                <th>State</th>
-                <th>Service</th>
-                <th>Reason</th>
+                <th className="p-2.5">Port</th>
+                <th className="p-2.5">Protocol</th>
+                <th className="p-2.5">State</th>
+                <th className="p-2.5">Service</th>
+                <th className="p-2.5">Reason</th>
               </tr>
             </thead>
             <tbody>
               {parsed.ports.map((port) => (
                 <tr
                   key={`${port.protocol}-${port.port}`}
-                  className="border-t border-slate-100 dark:border-slate-800"
+                  className="border-t border-line hover:bg-hover"
                 >
-                  <td className="p-2 font-mono tabular-nums">{port.port}</td>
-                  <td className="font-mono text-xs">{port.protocol}</td>
-                  <td><StateChip state={port.state} /></td>
-                  <td>{port.service || "-"}</td>
-                  <td>{port.reason || "-"}</td>
+                  <td className="p-2.5 font-mono tabular-nums">{port.port}</td>
+                  <td className="p-2.5 font-mono text-xs">{port.protocol}</td>
+                  <td className="p-2.5"><StateChip state={port.state} /></td>
+                  <td className="p-2.5">{port.service || "-"}</td>
+                  <td className="p-2.5 text-fg-muted">{port.reason || "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           No ports responded in the scanned range.
         </p>
       )}
@@ -208,10 +208,10 @@ function StateChip({ state }: { state: string }) {
   const open = state.toLowerCase() === "open";
   return (
     <span
-      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+      className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${
         open
-          ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-          : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+          ? "border-amber-500/30 bg-warning-bg text-warning-fg"
+          : "border-line bg-hover text-fg-muted"
       }`}
     >
       {state}
@@ -221,7 +221,7 @@ function StateChip({ state }: { state: string }) {
 
 function ErrorBanner({ message }: { message: string }) {
   return (
-    <p className="rounded bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+    <p className="rounded-md border border-rose-500/30 bg-danger-bg px-3 py-2 text-sm text-danger-fg">
       {message}
     </p>
   );
@@ -229,14 +229,14 @@ function ErrorBanner({ message }: { message: string }) {
 
 function RawResult({ payload, collapsed = false }: { payload: unknown; collapsed?: boolean }) {
   const pre = (
-    <pre className="overflow-x-auto rounded bg-slate-950 p-4 text-sm text-slate-50">
+    <pre className="overflow-x-auto rounded-md border border-line bg-input p-4 font-mono text-xs text-fg">
       {JSON.stringify(payload, null, 2)}
     </pre>
   );
   if (!collapsed) return pre;
   return (
     <details>
-      <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-300">
+      <summary className="cursor-pointer text-sm font-medium text-fg-muted hover:text-fg">
         Raw result
       </summary>
       <div className="mt-3">{pre}</div>

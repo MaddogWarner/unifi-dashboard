@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.7.0] - 02/01/2027
+
+### Changed
+
+- Frontend redesigned to match native UniFi OS in both light and dark modes,
+  replacing blue-tinted Slate surfaces with neutral architectural light and
+  carbon dark palettes paired with UniFi Blue (`#006fff`).
+- Replaced the horizontal top navigation bar with a 48 px UniFi OS chrome bar
+  and a collapsible left icon rail (mobile keeps a slide-down menu).
+- Redesigned Login and Setup screens with a split-screen layout, underline
+  inputs, password visibility toggle, and console illustration.
+- Login and Setup screens now honour the active light/dark theme and fall back
+  to the OS `prefers-color-scheme` setting when no preference is stored; signing
+  out no longer resets the theme to light mode.
+- Moved all remaining Firewall, Threats, Assessment, Scanner, and Settings views
+  and Recharts visualisations to the semantic colour tokens.
+
+### Upgrade notes
+
+- Frontend-only release with no backend, environment variable, or schema
+  changes. Pull the new images and restart
+  (`docker compose pull && docker compose up -d`).
+
 ## [2.6.2] - 15/11/2026
 
 ### Fixed

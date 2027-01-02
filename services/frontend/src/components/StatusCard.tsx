@@ -17,14 +17,19 @@ const tones = {
 
 export function StatusCard({ icon: Icon, label, value, tone = "neutral", hint }: Props) {
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-surface p-4 shadow-sm">
+    <div className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3.5 transition-colors hover:border-line-strong">
       <div className="flex items-center gap-3">
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${tones[tone]}`}>
-          <Icon aria-hidden className="h-5 w-5" />
+          <Icon aria-hidden className="h-[18px] w-[18px]" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-fg-muted">{label}</p>
-          <p title={hint} className="mt-1 break-normal text-lg font-semibold leading-tight sm:text-xl text-fg tabular-nums md:text-2xl">{value}</p>
+          <p className="truncate text-xs font-medium text-fg-muted">{label}</p>
+          <p
+            title={hint}
+            className="mt-0.5 break-normal text-lg font-semibold leading-tight text-fg tabular-nums sm:text-xl"
+          >
+            {value}
+          </p>
         </div>
       </div>
     </div>

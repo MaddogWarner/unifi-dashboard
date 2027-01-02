@@ -8,8 +8,8 @@ import { StatusCard } from "../../components/StatusCard";
 import { acknowledgeCVE, getCVEAlerts, getCVEDevices } from "../../lib/api";
 
 const fieldClass =
-  "rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
-const tableHeadClass = "bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900/50 dark:text-slate-400";
+  "rounded-md border border-line bg-input px-3 py-1.5 text-sm text-fg placeholder:text-fg-subtle focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
+const tableHeadClass = "bg-surface-elevated text-[11px] font-semibold uppercase tracking-wider text-fg-muted";
 
 export function CveTab() {
   const queryClient = useQueryClient();
@@ -57,16 +57,16 @@ export function CveTab() {
             </thead>
             <tbody>
               {(devices.data ?? []).map((device) => (
-                <tr key={device.id} className="border-t border-slate-100 dark:border-slate-800">
-                  <td className="p-2 font-medium">{device.name || device.model || "Unnamed"}</td>
-                  <td>{device.model ?? "-"}</td>
-                  <td className="font-mono text-xs">{device.firmware_version ?? "-"}</td>
-                  <td className="font-mono text-xs">{device.ip_address ?? "-"}</td>
-                  <td>
+                <tr key={device.id} className="border-t border-line hover:bg-hover">
+                  <td className="p-2.5 font-medium text-fg">{device.name || device.model || "Unnamed"}</td>
+                  <td className="p-2.5">{device.model ?? "-"}</td>
+                  <td className="p-2.5 font-mono text-xs text-fg-muted">{device.firmware_version ?? "-"}</td>
+                  <td className="p-2.5 font-mono text-xs">{device.ip_address ?? "-"}</td>
+                  <td className="p-2.5">
                     {device.active_cves.length ? (
-                      <span className="font-semibold text-rose-700">{device.active_cves.length}</span>
+                      <span className="font-semibold text-danger-fg">{device.active_cves.length}</span>
                     ) : (
-                      <span className="text-emerald-700">Clean</span>
+                      <span className="text-success-fg">Clean</span>
                     )}
                   </td>
                 </tr>
@@ -89,7 +89,7 @@ export function CveTab() {
               <option value="CRITICAL">Critical</option>
               <option value="HIGH">High</option>
             </select>
-            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-sm text-fg-muted">
               <input
                 type="checkbox"
                 checked={hideAcknowledged}
@@ -116,10 +116,10 @@ export function CveTab() {
             </thead>
             <tbody>
               {(alerts.data?.items ?? []).map((alert) => (
-                <tr key={alert.id} className="border-t border-slate-100 align-top dark:border-slate-800">
-                  <td className="p-2 font-mono text-xs">
+                <tr key={alert.id} className="border-t border-line align-top hover:bg-hover">
+                  <td className="p-2.5 font-mono text-xs">
                     <a
-                      className="text-brand-700 hover:underline dark:text-brand-300"
+                      className="text-brand-ink hover:underline"
                       href={`https://nvd.nist.gov/vuln/detail/${alert.cve_id}`}
                       target="_blank"
                       rel="noreferrer"
@@ -127,18 +127,18 @@ export function CveTab() {
                       {alert.cve_id}
                     </a>
                   </td>
-                  <td><SeverityBadge severity={alert.severity} /></td>
-                  <td>{alert.cvss_score?.toFixed(1) ?? "-"}</td>
-                  <td className="max-w-xl">{alert.title ?? "-"}</td>
-                  <td>{alert.published_at ? new Date(alert.published_at).toLocaleDateString() : "-"}</td>
-                  <td>{alert.affected_devices.join(", ") || "-"}</td>
-                  <td>{alert.source === "ubiquiti" ? "Ubiquiti" : "NVD"}</td>
-                  <td>
+                  <td className="p-2.5"><SeverityBadge severity={alert.severity} /></td>
+                  <td className="p-2.5 tabular-nums">{alert.cvss_score?.toFixed(1) ?? "-"}</td>
+                  <td className="max-w-xl p-2.5 text-fg">{alert.title ?? "-"}</td>
+                  <td className="p-2.5 tabular-nums text-fg-muted">{alert.published_at ? new Date(alert.published_at).toLocaleDateString() : "-"}</td>
+                  <td className="p-2.5">{alert.affected_devices.join(", ") || "-"}</td>
+                  <td className="p-2.5 text-fg-muted">{alert.source === "ubiquiti" ? "Ubiquiti" : "NVD"}</td>
+                  <td className="p-2.5">
                     {alert.acknowledged_at ? (
-                      <span className="text-slate-400">Acknowledged</span>
+                      <span className="text-fg-subtle">Acknowledged</span>
                     ) : (
                       <Button
-                        className="py-1.5"
+                        className="py-1"
                         onClick={() => acknowledge.mutate(alert.id)}
                       >
                         Acknowledge

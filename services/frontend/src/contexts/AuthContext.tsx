@@ -27,8 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     localStorage.removeItem("auth_token");
     setToken(null);
-    setTheme("light");
-  }, [setTheme]);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ token, login, logout, isAuthenticated: Boolean(token) }}>

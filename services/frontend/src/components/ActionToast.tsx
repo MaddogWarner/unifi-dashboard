@@ -73,30 +73,28 @@ function ActionToast({ toast, onDismiss }: ActionToastProps) {
 
   const isSuccess = toast.tone === "success";
   const Icon = isSuccess ? CheckCircle2 : CircleAlert;
-  const toneClass = isSuccess
-    ? "border-emerald-200 text-slate-800 dark:border-emerald-800 dark:text-slate-200"
-    : "border-rose-200 text-slate-800 dark:border-rose-800 dark:text-slate-200";
-  const iconClass = isSuccess ? "text-emerald-700" : "text-rose-700";
+  const toneClass = isSuccess ? "border-emerald-500/35" : "border-rose-500/35";
+  const iconClass = isSuccess ? "text-success-fg" : "text-danger-fg";
 
   return createPortal(
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 top-4 z-[1000] flex max-w-sm justify-end"
+      className="pointer-events-none fixed right-4 top-14 z-[1000] flex max-w-sm justify-end"
       data-testid="action-toast"
       data-tone={toast.tone}
     >
       <div
-        className={`pointer-events-auto flex items-start gap-3 rounded-lg border bg-white px-4 py-3 text-sm shadow-lg dark:bg-slate-900 ${toneClass}`}
+        className={`pointer-events-auto flex items-start gap-3 rounded-lg border bg-surface px-4 py-3 text-sm text-fg shadow-xl ${toneClass}`}
       >
-        <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} />
+        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} aria-hidden="true" />
         <span className="font-medium">{toast.message}</span>
         <button
           type="button"
-          className="ml-2 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+          className="ml-2 rounded p-0.5 text-fg-muted hover:bg-hover hover:text-fg"
           onClick={onDismiss}
           aria-label="Dismiss notification"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>,

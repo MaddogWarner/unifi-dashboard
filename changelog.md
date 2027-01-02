@@ -1,5 +1,45 @@
 # Changelog
 
+## [2.8.0] - 02/01/2027
+
+### Added
+
+- Risk-weighted security assessment scoring (critical controls weighted at 15
+  pts, segmentation/prevention at 10 pts, operational hygiene at 5 pts) with
+  `not_applicable` checks excluded from the denominator.
+- Device firmware CVE posture check (`check_cve_posture`) folded into the
+  security assessment score.
+- Policy conflicts card on the Security Assessment page and check weight badges
+  on each check card.
+
+### Changed
+
+- Excluded disabled rules and UniFi's stateful `Allow Return Traffic`
+  (`RESPOND_ONLY` / `ESTABLISHED,RELATED`) policies from WAN exposure, Guest/IoT
+  isolation, and DMZ correlation checks.
+- Extended Guest isolation to flag broad unscoped IoT/untrusted-to-Internal
+  allows while permitting scoped host/port exceptions.
+- Scoped `check_block_policies_logged` and `check_policy_names` to enabled
+  custom policies rather than flagging predefined UniFi system defaults.
+- Updated `check_dmz_zone` to ignore scans older than 30 days and the gateway's
+  own LAN IP, and to flag active port forwards even without a recent scan.
+- Updated `check_ips_mode` to warn on low sensitivity or empty signature
+  categories, and updated `check_management_vlan` to recognise UniFi's built-in
+  `Gateway` zone protections.
+- Rewrote `detect_conflicts()` to evaluate enabled policies in UniFi rule
+  `index` order with source/destination scope, IP version, connection state, and
+  catch-all awareness.
+- Mapped synced `networks` to real UniFi firewall zone names via
+  `firewall_zone_id` and pruned stale `networks` and `firewall_rules` rows.
+- Fixed the top-bar Alert indicator so historical policy snapshots no longer
+  leave it permanently red, and refined notifier fingerprints to include finding
+  detail.
+
+### Upgrade notes
+
+- No schema or environment variable changes. Pull the new images and restart
+  (`docker compose pull && docker compose up -d`).
+
 ## [2.7.1] - 02/01/2027
 
 ### Fixed

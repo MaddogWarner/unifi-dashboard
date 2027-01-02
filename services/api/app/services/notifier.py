@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
@@ -22,7 +23,8 @@ Sender = Callable[[AttentionItemOut, datetime, dict[str, str]], Awaitable[bool]]
 
 
 def fingerprint(item: AttentionItemOut) -> str:
-    return hashlib.sha256(f"{item.category}|{item.title}".encode()).hexdigest()
+    normalised_title = re.sub(r"\d+", "#", item.title) if item.category == "conflict" else item.title
+    return hashlib.sha256(f"{item.category}|{normalised_title}|{item.detail}".encode()).hexdigest()
 
 
 async def get_settings(db: AsyncSession) -> dict[str, str]:

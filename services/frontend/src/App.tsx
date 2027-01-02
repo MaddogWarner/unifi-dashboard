@@ -5,7 +5,7 @@ import { Footer } from "./components/Footer";
 import { NavBar, SideRail } from "./components/NavBar";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { useAuth } from "./contexts/AuthContext";
-import { getAssessment, getDriftSnapshots, getSetupStatus } from "./lib/api";
+import { getAssessment, getDashboardAttention, getSetupStatus } from "./lib/api";
 import { Assessment } from "./pages/Assessment";
 import { Dashboard } from "./pages/Dashboard";
 import { Firewall } from "./pages/Firewall";
@@ -25,12 +25,15 @@ export default function App() {
     queryFn: getAssessment,
     enabled: isAuthenticated && configured
   });
-  const drift = useQuery({
-    queryKey: ["drift-snapshots"],
-    queryFn: getDriftSnapshots,
+  const attention = useQuery({
+    queryKey: ["dashboard-attention"],
+    queryFn: getDashboardAttention,
     enabled: isAuthenticated && configured
   });
-  const alert = Boolean((assessment.data?.fail_count ?? 0) > 0 || (drift.data?.length ?? 0) > 1);
+  const hasCriticalAttention = Boolean(
+    attention.data?.items.some((item) => item.severity === "critical")
+  );
+  const alert = Boolean((assessment.data?.fail_count ?? 0) > 0 || hasCriticalAttention);
 
   useEffect(() => {
     getSetupStatus()

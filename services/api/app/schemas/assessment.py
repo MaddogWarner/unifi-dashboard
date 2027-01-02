@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+CheckStatus = Literal["pass", "warn", "fail", "not_applicable"]
+
 
 class AssessmentEvidenceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -22,9 +24,10 @@ class AssessmentEvidenceOut(BaseModel):
 class CheckResultOut(BaseModel):
     check_id: str
     label: str
-    status: Literal["pass", "warn", "fail"]
+    status: CheckStatus
     detail: str
     recommendation: str
+    weight: int = 10
     evidence: list[AssessmentEvidenceOut] | None = None
 
 
@@ -33,13 +36,14 @@ class AssessmentReportOut(BaseModel):
     pass_count: int
     warn_count: int
     fail_count: int
+    not_applicable_count: int = 0
     checks: list[CheckResultOut]
 
 
 class AssessmentHistoryCheckOut(BaseModel):
     check_id: str
     label: str
-    status: Literal["pass", "warn", "fail"]
+    status: CheckStatus
 
 
 class AssessmentHistoryOut(BaseModel):

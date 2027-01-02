@@ -233,12 +233,14 @@ def _apply_zone_map(policies: list[dict], zones: list[dict]) -> list[dict]:
 
 async def _upsert_rules(session: AsyncSession, rules: list[dict]) -> None:
     now = datetime.now(UTC)
+    seen_ids: set[str] = set()
     for rule in rules:
         if str(rule.get("name") or "").startswith(_THREAT_FEED_RULE_PREFIX):
             continue
         uid = rule.get("_id") or rule.get("id")
         if not uid:
             continue
+        seen_ids.add(str(uid))
         existing = await session.scalar(select(FirewallRule).where(FirewallRule.unifi_id == uid))
         if existing is None:
             existing = FirewallRule(unifi_id=uid)
@@ -254,6 +256,8 @@ async def _upsert_rules(session: AsyncSession, rules: list[dict]) -> None:
         existing.dst_port = rule.get("dst_port")
         existing.raw_json = _json(rule)
         existing.synced_at = now
+    if seen_ids:
+        await session.execute(delete(FirewallRule).where(FirewallRule.unifi_id.not_in(seen_ids)))
 
 
 async def _upsert_port_forwards(session: AsyncSession, forwards: list[dict]) -> None:
@@ -287,24 +291,57 @@ async def _upsert_port_forwards(session: AsyncSession, forwards: list[dict]) -> 
         await session.execute(delete(FirewallPortForward))
 
 
-async def _upsert_networks(session: AsyncSession, networks: list[dict]) -> None:
+def _build_zone_lookups(zones: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
+    zone_by_id: dict[str, str] = {}
+    zone_by_network_id: dict[str, str] = {}
+    for zone in zones:
+        zid = str(zone.get("_id") or zone.get("id") or "")
+        name = str(zone.get("name") or "")
+        if not name:
+            continue
+        if zid:
+            zone_by_id[zid] = name
+        for nid in zone.get("network_ids") or []:
+            if nid:
+                zone_by_network_id[str(nid)] = name
+    return zone_by_id, zone_by_network_id
+
+
+async def _upsert_networks(
+    session: AsyncSession,
+    networks: list[dict],
+    zones: list[dict] | None = None,
+) -> None:
     now = datetime.now(UTC)
+    zone_by_id, zone_by_network_id = _build_zone_lookups(zones or [])
+    seen_ids: set[str] = set()
     for network in networks:
         uid = network.get("_id") or network.get("id")
         if not uid:
             continue
-        existing = await session.scalar(select(Network).where(Network.unifi_id == uid))
+        uid_str = str(uid)
+        seen_ids.add(uid_str)
+        existing = await session.scalar(select(Network).where(Network.unifi_id == uid_str))
         if existing is None:
-            existing = Network(unifi_id=uid)
+            existing = Network(unifi_id=uid_str)
             session.add(existing)
+        fw_zone_id = str(network.get("firewall_zone_id") or "")
+        resolved_zone = (
+            zone_by_id.get(fw_zone_id)
+            or zone_by_network_id.get(uid_str)
+            or network.get("zone")
+            or network.get("networkgroup")
+        )
         existing.name = network.get("name", "")
         existing.vlan_id = network.get("vlan") or network.get("vlan_id")
-        existing.zone = network.get("zone") or network.get("networkgroup")
+        existing.zone = resolved_zone
         existing.subnet = network.get("subnet") or network.get("ip_subnet")
         existing.purpose = network.get("purpose")
         existing.enabled = network.get("enabled", True)
         existing.raw_json = _json(network)
         existing.synced_at = now
+    if seen_ids:
+        await session.execute(delete(Network).where(Network.unifi_id.not_in(seen_ids)))
 
 
 async def _upsert_ids_config(session: AsyncSession, config: dict) -> None:
@@ -396,6 +433,7 @@ async def run_poll_loop() -> None:
                 policies = await _fetch_and_apply(
                     session, "firewall policies", unifi_client.get_firewall_policies, _upsert_policies
                 )
+                zones: list[dict] = []
                 # When the integration v1 API returns nothing (404 on this firmware), fall back to
                 # the internal v2 API that the UniFi UI itself uses, mapping zone IDs to names.
                 if not policies:
@@ -412,6 +450,11 @@ async def run_poll_loop() -> None:
                             )
                     except Exception:
                         log.exception("Failed to sync firewall policies from internal v2 API fallback")
+                if not zones:
+                    try:
+                        zones = await unifi_client.get_zones_list()
+                    except Exception:
+                        log.debug("Zone list unavailable for network-to-zone mapping")
                 if isinstance(policies, list) and policies:
                     await _check_drift(session, policies)
                 # Remove any threat-feed-managed rules that may have been stored before
@@ -426,7 +469,12 @@ async def run_poll_loop() -> None:
                     unifi_client.get_port_forwards,
                     _upsert_port_forwards,
                 )
-                await _fetch_and_apply(session, "networks", unifi_client.get_networks, _upsert_networks)
+                await _fetch_and_apply(
+                    session,
+                    "networks",
+                    unifi_client.get_networks,
+                    lambda s, payload, z=zones: _upsert_networks(s, payload, z),
+                )
                 await _fetch_and_apply(session, "IDS config", unifi_client.get_ids_config, _upsert_ids_config)
                 await _fetch_and_apply(session, "threat events", unifi_client.get_threat_events, _upsert_threats)
         await asyncio.sleep(settings.poll_interval_seconds)

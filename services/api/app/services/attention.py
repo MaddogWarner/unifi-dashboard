@@ -51,7 +51,10 @@ async def build_attention(
         report = await build_report(db)
         assessment_score = report.score
         for check in report.checks:
-            if check.status == "pass":
+            if check.status in {"pass", "not_applicable"}:
+                continue
+            # CVE advisories already have a dedicated category="cve" rollup below.
+            if check.check_id == "check_cve_posture":
                 continue
             items.append(
                 AttentionItemOut(

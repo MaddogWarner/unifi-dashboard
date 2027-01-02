@@ -191,17 +191,21 @@ export type Network = {
   enabled: boolean;
 };
 
+export type CheckStatus = "pass" | "warn" | "fail" | "not_applicable";
+
 export type AssessmentReport = {
   score: number;
   pass_count: number;
   warn_count: number;
   fail_count: number;
+  not_applicable_count?: number;
   checks: Array<{
     check_id: string;
     label: string;
-    status: "pass" | "warn" | "fail";
+    status: CheckStatus;
     detail: string;
     recommendation: string;
+    weight?: number;
     evidence?: Array<{
       type: string;
       target_ip: string | null;
@@ -215,6 +219,13 @@ export type AssessmentReport = {
       observed_at: string | null;
     }> | null;
   }>;
+};
+
+export type PolicyConflict = {
+  policy_a_id: number;
+  policy_b_id: number;
+  conflict_type: string;
+  description: string;
 };
 
 export type AttentionItem = {
@@ -387,7 +398,7 @@ export type AssessmentHistoryPoint = {
   pass_count: number;
   warn_count: number;
   fail_count: number;
-  checks: Array<{ check_id: string; label: string; status: "pass" | "warn" | "fail" }>;
+  checks: Array<{ check_id: string; label: string; status: CheckStatus }>;
 };
 
 export async function get<T>(path: string): Promise<T> {
@@ -437,6 +448,7 @@ export const getZones = () => get<UnifiZone[]>("/networks/zones");
 export const getAssessment = () => get<AssessmentReport>("/assessment/");
 export const getAssessmentHistory = (days = 30) =>
   get<AssessmentHistoryPoint[]>(`/assessment/history?days=${days}`);
+export const getPolicyConflicts = () => get<PolicyConflict[]>("/assessment/conflicts");
 export const getDashboardAttention = () => get<DashboardAttention>("/dashboard/attention");
 export const getDriftSnapshots = () => get<Snapshot[]>("/drift/snapshots");
 export const getDriftDiff = (a: number, b: number) => get<DriftDiff>(`/drift/diff/${a}/${b}`);

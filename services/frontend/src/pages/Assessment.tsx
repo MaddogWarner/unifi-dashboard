@@ -1,20 +1,25 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, CircleAlert, CircleX } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleAlert, CircleMinus, CircleX } from "lucide-react";
 import { Badge } from "../components/Badge";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { PageHeader } from "../components/PageHeader";
 import { ScoreRing } from "../components/ScoreRing";
-import type { AssessmentReport } from "../lib/api";
-import { getAssessment, getAssessmentHistory } from "../lib/api";
+import type { AssessmentReport, CheckStatus } from "../lib/api";
+import { getAssessment, getAssessmentHistory, getPolicyConflicts } from "../lib/api";
 
 type Check = AssessmentReport["checks"][number];
 
-const statusOrder = { fail: 0, warn: 1, pass: 2 };
-const statusIcon = { pass: CheckCircle2, warn: CircleAlert, fail: CircleX };
-const statusColour = { pass: "text-success-fg", warn: "text-warning-fg", fail: "text-danger-fg" };
+const statusOrder: Record<CheckStatus, number> = { fail: 0, warn: 1, pass: 2, not_applicable: 3 };
+const statusIcon = { pass: CheckCircle2, warn: CircleAlert, fail: CircleX, not_applicable: CircleMinus };
+const statusColour = {
+  pass: "text-success-fg",
+  warn: "text-warning-fg",
+  fail: "text-danger-fg",
+  not_applicable: "text-fg-subtle"
+};
 const axisTick = { fill: "var(--fg-muted)", fontSize: 11 };
 
 function evidenceLabel(type: string) {
@@ -30,8 +35,15 @@ function CheckCard({ check }: { check: Check }) {
     <Card>
       <div className="flex items-start gap-3">
         <Icon aria-hidden className={`mt-1 h-5 w-5 shrink-0 ${statusColour[check.status]}`} />
-        <div className="min-w-0">
-          <h3 className="font-semibold text-fg">{check.label}</h3>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold text-fg">{check.label}</h3>
+            {typeof check.weight === "number" ? (
+              <span className="rounded-full border border-line bg-surface-elevated px-2 py-0.5 text-[11px] font-medium tabular-nums text-fg-muted">
+                {check.status === "not_applicable" ? "N/A" : `${check.weight} pts`}
+              </span>
+            ) : null}
+          </div>
           <p className="mt-1 text-sm text-fg">{check.detail}</p>
           <p className="mt-2 text-sm text-fg-muted">{check.recommendation}</p>
           {(check.evidence?.length ?? 0) > 0 ? (
@@ -70,6 +82,7 @@ function CheckCard({ check }: { check: Check }) {
 
 export function Assessment() {
   const assessment = useQuery({ queryKey: ["assessment"], queryFn: getAssessment });
+  const conflicts = useQuery({ queryKey: ["assessment-conflicts"], queryFn: getPolicyConflicts });
   const [historyDays, setHistoryDays] = useState(30);
   const history = useQuery({
     queryKey: ["assessment-history", historyDays],
@@ -77,12 +90,14 @@ export function Assessment() {
   });
 
   const checks = [...(assessment.data?.checks ?? [])].sort((a, b) => statusOrder[a.status] - statusOrder[b.status]);
-  const open = checks.filter((check) => check.status !== "pass");
+  const open = checks.filter((check) => check.status === "fail" || check.status === "warn");
   const passing = checks.filter((check) => check.status === "pass");
+  const notApplicable = checks.filter((check) => check.status === "not_applicable");
+  const conflictRows = conflicts.data ?? [];
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Security Assessment" description="Scored checks, evidence, and remediation guidance." />
+      <PageHeader title="Security Assessment" description="Risk-weighted checks, evidence, policy conflicts, and remediation guidance." />
       <Card title="Current score">
         <div className="flex flex-wrap items-center gap-6">
           <ScoreRing score={assessment.data?.score ?? null} />
@@ -90,9 +105,32 @@ export function Assessment() {
             <Badge tone="success">{assessment.data?.pass_count ?? 0} pass</Badge>
             <Badge tone="warning">{assessment.data?.warn_count ?? 0} warn</Badge>
             <Badge tone="danger">{assessment.data?.fail_count ?? 0} fail</Badge>
+            {(assessment.data?.not_applicable_count ?? 0) > 0 ? (
+              <Badge tone="neutral">{assessment.data?.not_applicable_count} N/A</Badge>
+            ) : null}
           </div>
         </div>
       </Card>
+      {conflictRows.length > 0 ? (
+        <Card
+          title="Policy conflicts"
+          action={<Badge tone="warning">{conflictRows.length} detected</Badge>}
+        >
+          <ul className="divide-y divide-line text-sm">
+            {conflictRows.map((conflict, index) => (
+              <li key={`${conflict.policy_a_id}-${conflict.policy_b_id}-${index}`} className="flex items-start gap-2.5 py-2.5 first:pt-0 last:pb-0">
+                <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning-fg" />
+                <div className="min-w-0">
+                  <span className="mr-2 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-medium uppercase text-warning-fg">
+                    {conflict.conflict_type}
+                  </span>
+                  <span className="text-fg">{conflict.description}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
       <Card
         title="Score history"
         action={
@@ -169,6 +207,18 @@ export function Assessment() {
           </summary>
           <div className="space-y-4 p-4 pt-0">
             {passing.map((check) => (
+              <CheckCard key={check.check_id} check={check} />
+            ))}
+          </div>
+        </details>
+      ) : null}
+      {notApplicable.length > 0 ? (
+        <details className="group rounded-lg border border-line bg-surface">
+          <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium text-fg-muted hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+            {notApplicable.length} not applicable {notApplicable.length === 1 ? "check" : "checks"}
+          </summary>
+          <div className="space-y-4 p-4 pt-0">
+            {notApplicable.map((check) => (
               <CheckCard key={check.check_id} check={check} />
             ))}
           </div>
